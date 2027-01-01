@@ -530,6 +530,7 @@
         "type": "Project",
         "dependencies": {
           "HealthDataCollector.Core": "[1.0.0, )",
+          "HealthDataCollector.Garmin": "[1.0.0, )",
           "HealthDataCollector.Google": "[1.0.0, )",
           "HealthDataCollector.Sqlite": "[1.0.0, )"
         }
@@ -537,7 +538,21 @@
       "healthdatacollector.core": {
         "type": "Project"
       },
+      "healthdatacollector.garmin": {
+        "type": "Project",
+        "dependencies": {
+          "HealthDataCollector.Core": "[1.0.0, )",
+          "HealthDataCollector.Http": "[1.0.0, )"
+        }
+      },
       "healthdatacollector.google": {
+        "type": "Project",
+        "dependencies": {
+          "HealthDataCollector.Core": "[1.0.0, )",
+          "HealthDataCollector.Http": "[1.0.0, )"
+        }
+      },
+      "healthdatacollector.http": {
         "type": "Project",
         "dependencies": {
           "HealthDataCollector.Core": "[1.0.0, )"

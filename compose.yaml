@@ -11,7 +11,7 @@ services:
       # Eigener Name hinter einem Reverse Proxy: AllowedHosts: health.example.net
     volumes:
       - data:/data
-      # Getrennt von den Daten, damit ein Backup von /data das Google-Token nicht lesbar macht.
+      # Getrennt von den Daten, damit ein Backup von /data Google-Token und Garmin-Schlüssel nicht lesbar macht.
       - keys:/keys
     secrets:
       - Google__ClientId

@@ -18,7 +18,7 @@ internal static class GoogleEndpoints
         // Anonym, weil der state-Cookie beweist, dass ein angemeldeter Nutzer den Vorgang gestartet hat.
         app.MapGet("/auth/callback", CallbackAsync).AllowAnonymous();
         app.MapPost("/api/accounts/{accountId}/disconnect", async (Account account, CancellationToken cancellationToken) =>
-            Results.Ok(new { revoked = await account.Tokens.DisconnectAsync(cancellationToken) }));
+            Results.Ok(new { revoked = await account.Connection.DisconnectAsync(cancellationToken) }));
     }
 
     private static IResult Login(
@@ -30,7 +30,7 @@ internal static class GoogleEndpoints
         GoogleOAuthClient oauth,
         IDataProtectionProvider protection)
     {
-        if (access.Find(context.User, account) is not { } found)
+        if (access.Find(context.User, account) is not { Kind: SourceKind.Google } found)
         {
             return Results.NotFound();
         }
@@ -69,7 +69,7 @@ internal static class GoogleEndpoints
     {
         var cookie = context.Request.Cookies[StateCookie];
         context.Response.Cookies.Delete(StateCookie, new CookieOptions { Path = "/auth" });
-        if (ReadState(cookie, state, protection) is not var (verifier, accountId) || accounts.Find(accountId) is not { } account)
+        if (ReadState(cookie, state, protection) is not var (verifier, accountId) || accounts.Find(accountId) is not { Connection: AccessTokenProvider tokens } account)
         {
             return Results.Redirect("/?error=state");
         }
@@ -85,17 +85,17 @@ internal static class GoogleEndpoints
             var userId = await identity.GetUserIdAsync(token, cancellationToken);
 
             // Das neue Token hier nicht widerrufen: Google würde damit auch das richtige Konto dieser Person trennen.
-            if (account.GoogleUserId is { } known && known != userId)
+            if (account.SourceUserId is { } known && known != userId)
             {
                 return Results.Redirect("/?error=mismatch");
             }
 
-            if (accounts.All.Any(a => a != account && a.GoogleUserId == userId))
+            if (accounts.IsTaken(account, userId))
             {
                 return Results.Redirect("/?error=duplicate");
             }
 
-            account.Connect(userId, token);
+            account.Connect(userId, () => tokens.Accept(token));
         }
         catch (Exception exception) when (exception is HealthSourceException or ReauthorizationRequiredException or HttpRequestException)
         {

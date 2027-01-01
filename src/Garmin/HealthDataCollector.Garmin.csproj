@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Core/HealthDataCollector.Core.csproj" />
+    <ProjectReference Include="../Http/HealthDataCollector.Http.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="HealthDataCollector.Tests" />
+  </ItemGroup>
+</Project>

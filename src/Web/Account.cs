@@ -1,7 +1,6 @@
 using System.Threading.Channels;
 using HealthDataCollector.Core.Application;
 using HealthDataCollector.Core.Ports;
-using HealthDataCollector.Google;
 using HealthDataCollector.Sqlite;
 
 namespace HealthDataCollector.Web;
@@ -13,7 +12,8 @@ internal sealed partial class Account(
     AccountFolder folder,
     HealthDatabase database,
     IHealthSource source,
-    AccessTokenProvider tokens,
+    ISourceConnection connection,
+    IRecordReader records,
     SyncService sync,
     TimeSpan interval,
     TimeProvider time,
@@ -26,7 +26,9 @@ internal sealed partial class Account(
 
     public string Name => folder.Profile.Name;
 
-    public string? GoogleUserId => folder.Profile.GoogleUserId;
+    public SourceKind Kind => folder.Profile.Source;
+
+    public string? SourceUserId => folder.Profile.SourceUserId;
 
     public string? PasswordHash => folder.Profile.PasswordHash;
 
@@ -34,7 +36,9 @@ internal sealed partial class Account(
 
     public IHealthQueries Queries { get; } = new SqliteHealthQueries(database);
 
-    public AccessTokenProvider Tokens => tokens;
+    public IRecordReader Records => records;
+
+    public ISourceConnection Connection => connection;
 
     public string? CurrentStep => sync.CurrentStep;
 
@@ -48,7 +52,7 @@ internal sealed partial class Account(
     public void Dispose()
     {
         sync.Dispose();
-        tokens.Dispose();
+        connection.Dispose();
         database.Dispose();
     }
 
@@ -57,11 +61,11 @@ internal sealed partial class Account(
 
     public void RequestRun() => _requests.Writer.TryWrite(true);
 
-    /// <summary>Merkt sich das Google-Konto und die Anmeldung und ruft sofort Daten ab.</summary>
-    public void Connect(string googleUserId, OAuthToken token)
+    /// <summary>Merkt sich die Person und ihre Anmeldung und ruft sofort Daten ab.</summary>
+    public void Connect(string sourceUserId, Action saveLogin)
     {
-        folder.Update(profile => profile with { GoogleUserId = googleUserId });
-        tokens.Accept(token);
+        folder.Update(profile => profile with { SourceUserId = sourceUserId });
+        saveLogin();
         RequestRun();
     }
 

@@ -19,7 +19,7 @@ public interface IHealthQueries
 
     IReadOnlyList<TypeOutcome> GetOutcomes();
 
-    /// <summary>In welchem Takt die Werte kommen, gemessen am jeweils letzten Tag mit Daten.</summary>
+    /// <summary>In welchem Takt die Werte am jeweils letzten Tag mit Daten kamen.</summary>
     IReadOnlyList<Cadence> GetCadences();
 }
 
@@ -31,7 +31,7 @@ public sealed record Series(Metric Metric, int BucketSeconds, IReadOnlyList<Seri
 
 public readonly record struct SeriesPoint(DateTime LocalTime, double Value, double Min, double Max);
 
-public sealed record StoredRecord(string? Name, DateTime LocalStart, DateTime LocalEnd, string Json, bool HasTrack);
+public sealed record StoredRecord(string? Name, DateTime LocalStart, DateTime LocalEnd, int OffsetMinutes, string Json, bool HasTrack);
 
 public readonly record struct ExportRow(DateTimeOffset Time, double Value);
 

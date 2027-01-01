@@ -8,7 +8,7 @@ internal sealed record RecordedRequest(HttpMethod Method, Uri Uri, string Body, 
     public string Query => Uri.UnescapeDataString(Uri.Query);
 }
 
-/// <summary>Spielt Google nach: Antworten kommen der Reihe nach, Anfragen werden aufgezeichnet.</summary>
+/// <summary>Spielt Google oder Garmin nach: Antworten kommen der Reihe nach, Anfragen werden aufgezeichnet.</summary>
 internal sealed class StubHttp : HttpMessageHandler
 {
     private readonly Queue<Func<HttpResponseMessage>> _responses = new();

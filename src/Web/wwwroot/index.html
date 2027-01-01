@@ -20,6 +20,7 @@
     <span id="status" role="status"></span>
     <button id="sync" type="button">Jetzt abrufen</button>
     <a id="connect" class="button primary" hidden>Mit Google verbinden</a>
+    <button id="enter-key" class="primary" type="button" hidden>Mit Garmin verbinden</button>
     <button id="disconnect" type="button" hidden>Trennen</button>
     <button id="logout" type="button" hidden>Abmelden</button>
   </header>
@@ -82,7 +83,7 @@
 
     <details class="panel" id="types-panel">
       <summary>Stand der Datentypen</summary>
-      <p class="hint">Takt ist der häufigste Abstand zweier Werte am letzten Tag mit Daten. Beta heißt: Google kann Aufbau und Werte dieses Datentyps noch ändern.</p>
+      <p class="hint">Takt ist der häufigste Abstand zweier Werte am letzten Tag mit Daten. Beta heißt: Die Quelle kann Aufbau und Werte dieses Datentyps noch ändern.</p>
       <div class="scroll">
         <table>
           <thead><tr><th>Datentyp</th><th>Gruppe</th><th>Abgerufen</th><th>Takt</th><th class="number">Werte am letzten Tag</th><th class="number">Werte gesamt</th><th>Letzter Erfolg</th><th>Hinweis</th></tr></thead>
@@ -95,12 +96,31 @@
   <dialog id="account-dialog">
     <form method="dialog" id="account-form">
       <h2>Konto hinzufügen</h2>
-      <p>Das Konto bekommt eine eigene Datenbank. Danach verbindest du es mit Google.</p>
+      <p>Das Konto bekommt eine eigene Datenbank. Danach verbindest du es mit seiner Quelle.</p>
       <label>Name <input id="account-name" maxlength="40" required autocomplete="off"></label>
+      <label>Quelle
+        <select id="account-source">
+          <option value="Google">Google Health (Fitbit, Pixel Watch)</option>
+          <option value="Garmin">Garmin Connect</option>
+        </select>
+      </label>
       <p id="account-error" class="error" role="alert"></p>
       <div class="group">
         <button type="submit" class="primary">Anlegen</button>
         <button type="button" id="account-cancel">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="key-dialog">
+    <form method="dialog" id="key-form">
+      <h2>Mit Garmin verbinden</h2>
+      <p>Lege unter <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">connect.garmin.com</a> einen persönlichen API-Schlüssel an. Garmin zeigt ihn nur einmal. Nach Ablauf trägst du hier einen neuen ein.</p>
+      <label>API-Schlüssel <input id="key" type="password" maxlength="4000" required autocomplete="off"></label>
+      <p id="key-error" class="error" role="alert"></p>
+      <div class="group">
+        <button type="submit" class="primary">Verbinden</button>
+        <button type="button" id="key-cancel">Abbrechen</button>
       </div>
     </form>
   </dialog>

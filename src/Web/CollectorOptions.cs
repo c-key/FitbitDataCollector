@@ -5,7 +5,7 @@ public sealed class CollectorOptions
     /// <summary>Leer heißt: %LOCALAPPDATA%\HealthDataCollector, unter Linux ~/.local/share/HealthDataCollector.</summary>
     public string DataDirectory { get; set; } = "";
 
-    /// <summary>Schlüssel für das verschlüsselte Google-Token. Leer heißt: Unterordner „keys“ im Datenordner.</summary>
+    /// <summary>Schlüssel für die verschlüsselten Google-Tokens und Garmin-Schlüssel. Leer heißt: Unterordner „keys“ im Datenordner.</summary>
     public string KeysDirectory { get; set; } = "";
 
     /// <summary>Ältester Tag, der nachgeladen wird. Leer heißt: drei Jahre zurück.</summary>

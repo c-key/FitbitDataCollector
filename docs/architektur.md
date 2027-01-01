@@ -7,23 +7,32 @@ flowchart LR
     Browser --> Web[Web: HTTP, Konten, Zeitplan]
     Web --> Core[Core: Abruf, Begriffe, Ports]
     Google[Google: Health API, OAuth] --> Core
+    Garmin[Garmin: Personal API] --> Core
+    Google --> Http[Http: Anfragen, Wiederholung]
+    Garmin --> Http
     Sqlite[Sqlite: Schreiben, Lesen] --> Core
     Web -. verdrahtet .-> Google
+    Web -. verdrahtet .-> Garmin
+    Android[Android-App] --> Web
+    Android --> HC[Health Connect]
     Web -. verdrahtet .-> Sqlite
 ```
 
 | Projekt | Aufgabe | Darf kennen |
 |---|---|---|
 | `src/Core` | Was wird wann abgerufen, Begriffe, Ports | nur .NET |
-| `src/Google` | Anmeldung, Katalog der Datentypen, Übersetzung der Antworten | Core |
+| `src/Google` | Anmeldung, Katalog der Datentypen, Übersetzung der Antworten | Core, Http |
+| `src/Garmin` | Tausch des Schlüssels, Katalog der Datentypen, Übersetzung der Antworten | Core, Http |
+| `src/Http` | Anfragen mit Token, Wiederholung, Lesen von JSON | Core |
 | `src/Sqlite` | Schema, Schreibseite, Leseseite | Core |
 | `src/Web` | HTTP, Konten, Zeitplan, Oberfläche | alle |
+| `android` | Schreibt Daten eines Kontos in Health Connect, eigenes Gradle-Projekt | nur die HTTP-API |
 
 `tests/Tests/Architecture` prüft diese Regeln bei jedem Testlauf.
 
 ## Ansätze und wie weit sie hier gehen
 
-**Ports und Adapter (hexagonale Architektur): ja.** Die Fitbit-API wurde abgeschaltet. Mit Ports trifft so etwas nur ein Projekt. Der Demo-Modus ist ein zweiter Adapter für `IHealthSource`, weitere Quellen wären ein dritter.
+**Ports und Adapter (hexagonale Architektur): ja.** Die Fitbit-API wurde abgeschaltet. Mit Ports trifft so etwas nur ein Projekt. Für `IHealthSource` gibt es drei Adapter: Google, Garmin und den Demo-Modus.
 
 **CQRS: nur getrennte Schnittstellen.** `IHealthArchive` schreibt, `IHealthQueries` liest direkt das, was ein Diagramm braucht. Beide nutzen dieselbe Datenbank. Getrennte Datenbanken, Befehls-Bus und Event Sourcing würden hier nur Code kosten: Es gibt einen Schreiber und wenige Leser.
 
@@ -37,18 +46,26 @@ Je Datentyp merkt sich `sync_state` den lückenlos abgerufenen Zeitraum.
 
 1. Der erste Abruf holt die letzten 90 Tage aller Datentypen, danach die Historie rückwärts bis `HistoryStart`.
 2. Jeder weitere Abruf beginnt beim letzten Tag mit Daten. Lag die Uhr einige Tage ohne Verbindung, schließt das die Lücke.
-3. Der erste Abruf eines Tages liest zusätzlich `LateDataDays` Tage, weil Google Werte nachliefert und Schlafdaten ändert.
+3. Der erste Abruf eines Tages liest zusätzlich `LateDataDays` Tage, weil die Quellen Werte nachliefern und Schlafdaten ändern.
 4. Zeichnet ein Gerät einen Datentyp nicht auf (90 Tage ohne Daten), fragt der Abruf nur nach neuen Tagen.
 
 Ein Tag wird immer als Ganzes ersetzt. Ein abgebrochener Lauf macht beim letzten gespeicherten Stück weiter.
 
-Grenze: Ändert Google Werte, die älter als `LateDataDays` sind, bleibt der alte Wert stehen.
+Grenze: Ändert die Quelle Werte, die älter als `LateDataDays` sind, bleibt der alte Wert stehen.
+
+## Ein Datenmodell für alle Quellen
+
+Google und Garmin speichern in dasselbe Schema. Der Adapter übersetzt beim Abruf: Schritte heißen in jeder Datenbank `steps`, Gewicht steht immer in Kilogramm. Diagramme, Export, SQL-Abfragen und die Android-App müssen die Quelle deshalb nicht kennen. Ein Test prüft, dass gemeinsame Messreihen in beiden Katalogen Bezeichnung, Einheit und Zusammenfassung teilen.
+
+Schlaf und Training liegen zusätzlich im Original-JSON in `record`. Dieses JSON sieht je Quelle anders aus, `IRecordReader` übersetzt es beim Lesen. So geht nichts verloren, und ein Fehler in der Übersetzung lässt sich ohne neuen Abruf beheben.
+
+Ein Konto hat genau eine Quelle. Lägen zwei Quellen in einer Datenbank, müsste jede Summe entscheiden, welche Uhr gilt, sonst zählten Schritte doppelt.
 
 ## Mehrere Konten
 
-Jedes Konto hat einen Ordner mit eigener Datenbank, eigenem Token und eigenem Zeitplan. So lässt sich ein Konto einzeln sichern, weitergeben oder löschen, und keine Abfrage kann Konten vermischen.
+Jedes Konto hat einen Ordner mit eigener Datenbank, eigenem Token oder Schlüssel und eigenem Zeitplan. So lässt sich ein Konto einzeln sichern, weitergeben oder löschen, und keine Abfrage kann Konten vermischen.
 
-Bei der ersten Anmeldung merkt sich das Konto die Google-Kennung. Eine spätere Anmeldung mit einem anderen Google-Konto lehnt die Anwendung ab.
+Bei der ersten Anmeldung merkt sich das Konto die Kennung bei Google oder Garmin. Eine spätere Anmeldung mit einer anderen Person lehnt die Anwendung ab.
 
 ## Zugänge
 
@@ -58,17 +75,7 @@ Passwörter liegen als PBKDF2-Hash in `account.json`. Ändert sich ein Passwort,
 
 ## Takt der Daten
 
-Angaben von Google, am echten Konto noch nicht geprüft. Den gemessenen Takt zeigt die Tabelle „Stand der Datentypen“.
-
-| Datentyp | Takt |
-|---|---|
-| `heart-rate` | 1 Sekunde |
-| `steps`, `distance`, `floors`, `altitude`, `active-energy-burned`, `active-minutes`, `active-zone-minutes`, `time-in-heart-rate-zone` | 1 Minute |
-| `oxygen-saturation` | 1 Minute im Schlaf |
-| `heart-rate-variability` | 5 Minuten im Schlaf |
-| `skin-temperature-sensors` | etwa 1 Minute |
-| `daily-…`, `total-calories`, `calories-in-heart-rate-zone` | ein Wert pro Tag, so ruft die Anwendung sie ab |
-| übrige | keine Angabe |
+Wie fein die Werte je Quelle sind, steht in [takte.md](takte.md). Die Datenbank speichert den gemessenen Takt je Messreihe und Tag in `v_daily.cadence_seconds`.
 
 ## Datentypen in Beta
 
@@ -97,6 +104,23 @@ SQLite reicht. Messung mit 60 Tagen Puls im Sekundentakt (5,2 Mio. Werte) auf ei
 
 Diagramme lesen je nach Zeitraum aus drei Tabellen: `sample` mit allen Werten, `five_minutes` mit Abschnitten von 5 Minuten und ab 45 Tagen `daily` mit Tageswerten. Ohne `five_minutes` brauchte das Diagramm über 30 Tage 900 ms.
 
+### Kompression
+
+Gemessen mit einem Jahr Puls im Sekundentakt (31,5 Mio. erfundene Werte). Verglichen sind eine Zeile je Wert wie heute und ein mit Deflate komprimierter Block je Stunde.
+
+| | Zeilen | Blöcke |
+|---|---|---|
+| Dateigröße | 554 MB | 41 MB |
+| Schreiben | 38 s | 24 s |
+| Einzelwerte eines Tages lesen | 21 ms | 2 ms |
+| Einzelwerte von 30 Tagen lesen | 563 ms | 57 ms |
+
+Blöcke sind kleiner und schneller. Sie kosten Lesbarkeit: `v_sample` könnte die Werte nicht mehr zeigen, SQL-Werkzeuge sähen nur Binärdaten. Diagramme ab einem Tag ändern sich kaum, weil sie `five_minutes` und `daily` lesen. Die Anwendung bleibt deshalb vorerst bei Zeilen.
+
+### Eine Datei je Jahr
+
+Bringt nichts. Ein Tag aus einer Datei mit 60 Tagen braucht 17,6 ms, aus einer Datei mit 365 Tagen 17,4 ms, weil der Index den Tag direkt findet. Mehrere Dateien machten Diagramme über den Jahreswechsel, Sicherung und Schemaänderungen aufwendiger.
+
 Eine Zeitreihendatenbank wie TimescaleDB oder InfluxDB wäre ein zusätzlicher Dienst mit eigenem Backup und eigenen Updates. Sie lohnt sich bei vielen gleichzeitigen Nutzern oder Abfragen über Milliarden Werte. Der Port `IHealthArchive` erlaubt einen späteren Wechsel.
 
 ## Zeiten
@@ -111,6 +135,7 @@ Gespeichert ist die Ortszeit in Sekunden plus Abstand zu UTC. „Schlaf am Diens
 | Mitbenutzer sehen fremde Daten | Eigener Zugang je Konto, geprüft an einer Stelle und mit Tests für jeden Endpunkt |
 | Passwort raten | Höchstens 10 Versuche in 5 Minuten, für alle zusammen |
 | Fremde Webseite im selben Browser | `AllowedHosts` gegen DNS-Rebinding, Prüfung der Herkunft bei Änderungen, `SameSite`-Cookies, strenge Content Security Policy |
+| Gestohlenes Handy | Die Android-App speichert nur die Sitzung eines Kontos, kein Passwort. Ein neues Passwort beendet sie |
 | Gestohlener Anmeldecode | PKCE und ein an den Browser gebundener `state` |
 | Kopierter Datenordner | Tokens sind verschlüsselt, unter Windows gebunden an das Benutzerkonto (DPAPI). Im Container liegt der Schlüssel in einem eigenen Volume |
 | Andere Benutzer am Rechner | Dateirechte nur für das eigene Konto |
@@ -124,7 +149,8 @@ Nicht abgedeckt: Schadsoftware unter deinem eigenen Benutzerkonto und ein gestoh
 - `Classical`: echte Objekte, geprüft wird das Ergebnis. Für Abruf-Regeln, Übersetzung der Antworten und SQLite mit echter Datei.
 - `London`: Ports als Mocks (NSubstitute), geprüft wird das Zusammenspiel. Für Reihenfolge und Fehlerbehandlung im Abruf.
 - `Architecture`: erlaubte Abhängigkeiten.
-- `Web`: die ganze Anwendung über HTTP, nur Google ist nachgestellt.
+- `Web`: die ganze Anwendung über HTTP, nur Google und Garmin sind nachgestellt.
+- `android/src/test`: Übersetzung in Einträge für Health Connect und Lesen der API-Antworten.
 
 Mocks gibt es nur für die eigenen Ports, nicht für SQLite oder `HttpClient`.
 
@@ -134,6 +160,7 @@ Der Workflow `weekly.yml` läuft montags und lässt sich unter „Actions“ von
 
 - OWASP ZAP greift die Anwendung im Demo-Modus an und läuft zusätzlich bei jedem Pull Request. Ab Risiko „Medium“ schlägt der Lauf fehl. Ausnahmen stehen mit Begründung in `.github/zap.yaml`.
 - Stryker.NET ändert den Code an vielen Stellen und prüft, ob dann ein Test fehlschlägt. Das ist nur ein Bericht ohne Schwelle, weil Stryker die hier benutzte Microsoft.Testing.Platform bisher nur als Vorschau unterstützt.
+- `dotnet-lts` legt ein Issue an, sobald es eine neuere LTS-Version von .NET gibt. Dependabot hebt Pakete und Images nicht über die Hauptversion von .NET hinaus an.
 
 Lokal starten:
 

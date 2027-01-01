@@ -100,6 +100,32 @@ public sealed class SqliteStoreTests : IDisposable
     }
 
     [Fact]
+    public void Cadence_is_stored_with_each_day()
+    {
+        var nextDay = Day.AddDays(1).ToDateTime(default);
+        _archive.ReplaceDays(Heart, [At(Heart, 8, 0, 60), At(Heart, 9, 0, 60), Point(Heart, nextDay, 60), Point(Heart, nextDay.AddSeconds(5), 60)]);
+
+        Assert.Equal([3600, 5], StoredCadences());
+    }
+
+    [Fact]
+    public void Cadence_of_days_from_an_older_version_is_added_when_opening()
+    {
+        _archive.ReplaceDays(Heart, [At(Heart, 8, 0, 60), At(Heart, 9, 0, 60), At(Heart, 8, 1, 60)]);
+        _database.Dispose();
+        Execute("""
+            DROP VIEW v_daily;
+            ALTER TABLE daily DROP COLUMN cadence_seconds;
+            CREATE VIEW v_daily AS SELECT day FROM daily;
+            PRAGMA user_version = 2;
+            """);
+
+        using var reopened = Open();
+
+        Assert.Equal([3600, null], StoredCadences());
+    }
+
+    [Fact]
     public void Long_ranges_use_daily_values()
     {
         _archive.ReplaceDays(Heart, [.. Enumerable.Range(0, 24).Select(h => At(Heart, h, 0, 60))]);
@@ -218,15 +244,34 @@ public sealed class SqliteStoreTests : IDisposable
     [Fact]
     public void Database_of_a_newer_version_is_refused()
     {
-        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_directory.Path, "test.db")};Pooling=False"))
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA user_version = 999";
-            command.ExecuteNonQuery();
-        }
+        Execute("PRAGMA user_version = 999");
 
         Assert.Throws<InvalidOperationException>(Open);
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={Path.Combine(_directory.Path, "test.db")};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private List<long?> StoredCadences()
+    {
+        using var connection = new SqliteConnection($"Data Source={Path.Combine(_directory.Path, "test.db")};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT cadence_seconds FROM v_daily ORDER BY day";
+        using var reader = command.ExecuteReader();
+        var cadences = new List<long?>();
+        while (reader.Read())
+        {
+            cadences.Add(reader.IsDBNull(0) ? null : reader.GetInt64(0));
+        }
+
+        return cadences;
     }
 
     private HealthDatabase Open() => new(Path.Combine(_directory.Path, "test.db"), [Heart, Steps, Exercise]);

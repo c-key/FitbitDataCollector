@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
-using static HealthDataCollector.Google.JsonValues;
+using HealthDataCollector.Http;
+using static HealthDataCollector.Http.JsonValues;
 
 namespace HealthDataCollector.Google;
 
@@ -13,12 +13,12 @@ namespace HealthDataCollector.Google;
 public sealed class GoogleHealthSource(HttpClient http, AccessTokenProvider tokens, TimeProvider time)
     : IHealthSource, ITrackSource
 {
-    private const int MaxAttempts = 5;
     private const int MaxPages = 1000;
-    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(2);
 
     private static readonly Dictionary<string, GoogleDataType> TypesById =
         GoogleDataTypeCatalog.All.ToDictionary(t => t.Id);
+
+    private readonly HealthApiClient _api = new(http, tokens, time, "error.message");
 
     public IReadOnlyList<DataType> DataTypes { get; } = [.. GoogleDataTypeCatalog.All.Select(t => t.ToDomain())];
 
@@ -39,8 +39,8 @@ public sealed class GoogleHealthSource(HttpClient http, AccessTokenProvider toke
         string? pageToken = null;
         for (var page = 0; page < MaxPages; page++)
         {
-            using var response = await SendAsync(() => BuildRequest(googleType, range, pageToken), cancellationToken);
-            using var json = await ReadJsonAsync(response, cancellationToken);
+            using var response = await _api.SendAsync(() => BuildRequest(googleType, range, pageToken), cancellationToken);
+            using var json = await HealthApiClient.ReadJsonAsync(response, cancellationToken);
             var listName = googleType.Mode == FetchMode.DailyRollUp ? "rollupDataPoints" : "dataPoints";
             if (Find(json.RootElement, listName) is { ValueKind: JsonValueKind.Array } list)
             {
@@ -68,7 +68,7 @@ public sealed class GoogleHealthSource(HttpClient http, AccessTokenProvider toke
         // Der Name kommt aus einer API-Antwort und landet im Pfad.
         var id = exerciseName[(exerciseName.LastIndexOf('/') + 1)..];
         var uri = $"https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints/{Uri.EscapeDataString(id)}:exportExerciseTcx?alt=media";
-        using var response = await SendAsync(
+        using var response = await _api.SendAsync(
             () => new HttpRequestMessage(HttpMethod.Get, uri), cancellationToken, HttpStatusCode.NotFound);
         return response.StatusCode == HttpStatusCode.NotFound
             ? null
@@ -120,80 +120,6 @@ public sealed class GoogleHealthSource(HttpClient http, AccessTokenProvider toke
         return new HttpRequestMessage(
             HttpMethod.Get,
             pageToken is null ? uri : $"{uri}&pageToken={Uri.EscapeDataString(pageToken)}");
-    }
-
-    private async Task<HttpResponseMessage> SendAsync(
-        Func<HttpRequestMessage> createRequest, CancellationToken cancellationToken, HttpStatusCode? accepted = null)
-    {
-        string? rejectedToken = null;
-        for (var attempt = 1; ; attempt++)
-        {
-            var accessToken = await tokens.GetAsync(rejectedToken, cancellationToken);
-            using var request = createRequest();
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if (response.IsSuccessStatusCode || response.StatusCode == accepted)
-            {
-                return response;
-            }
-
-            using (response)
-            {
-                if (response.StatusCode == HttpStatusCode.Unauthorized && rejectedToken is null)
-                {
-                    rejectedToken = accessToken;
-                    continue;
-                }
-
-                var retryable = response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500;
-                if (!retryable || attempt >= MaxAttempts)
-                {
-                    throw new HealthSourceException(await DescribeErrorAsync(response, cancellationToken));
-                }
-
-                await Task.Delay(RetryDelay(response, attempt), time, cancellationToken);
-            }
-        }
-    }
-
-    private TimeSpan RetryDelay(HttpResponseMessage response, int attempt)
-    {
-        var requested = response.Headers.RetryAfter switch
-        {
-            { Delta: { } delta } => delta,
-            { Date: { } date } => date - time.GetUtcNow(),
-            _ => TimeSpan.FromSeconds(Math.Pow(2, attempt)),
-        };
-        return TimeSpan.FromTicks(Math.Clamp(requested.Ticks, TimeSpan.TicksPerSecond, MaxRetryDelay.Ticks));
-    }
-
-    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-        }
-        catch (JsonException exception)
-        {
-            throw new HealthSourceException("Die Antwort ist kein gültiges JSON.", exception);
-        }
-    }
-
-    private static async Task<string> DescribeErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        var message = "";
-        try
-        {
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-            message = Text(json.RootElement, "error.message") ?? "";
-        }
-        catch (JsonException)
-        {
-            // Proxys antworten mit HTML, dann reicht der Statuscode.
-        }
-
-        return $"HTTP {(int)response.StatusCode} {(message.Length > 300 ? message[..300] : message)}".TrimEnd();
     }
 
     private static object CivilDate(DateOnly day) => new { date = new { year = day.Year, month = day.Month, day = day.Day } };

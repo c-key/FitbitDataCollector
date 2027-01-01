@@ -23,7 +23,7 @@ internal sealed class AccountRegistry : BackgroundService
         var folders = AccountFolder.ReadAll(_root);
         if (options.Demo && folders.Count == 0)
         {
-            folders = [AccountFolder.Create(_root, "demo-1", "Demo 1"), AccountFolder.Create(_root, "demo-2", "Demo 2")];
+            folders = [AccountFolder.Create(_root, "demo-1", "Demo 1", SourceKind.Google), AccountFolder.Create(_root, "demo-2", "Demo 2", SourceKind.Google)];
         }
 
         _accounts = [.. folders.Select(factory.Create)];
@@ -33,8 +33,12 @@ internal sealed class AccountRegistry : BackgroundService
 
     public Account? Find(string? id) => _accounts.FirstOrDefault(a => a.Id == id);
 
+    /// <summary>Zwei Konten derselben Person würden dieselben Daten doppelt sammeln.</summary>
+    public bool IsTaken(Account account, string sourceUserId) =>
+        _accounts.Any(a => a != account && a.Kind == account.Kind && a.SourceUserId == sourceUserId);
+
     /// <returns>false, wenn der Name leer, zu lang oder schon vergeben ist.</returns>
-    public bool TryAdd(string? name, [NotNullWhen(true)] out Account? account)
+    public bool TryAdd(string? name, SourceKind source, [NotNullWhen(true)] out Account? account)
     {
         account = null;
         var trimmed = name?.Trim() ?? "";
@@ -52,7 +56,7 @@ internal sealed class AccountRegistry : BackgroundService
 
             // Zufällige Kennung statt Name: Der Ordnername kann so keine Pfadzeichen enthalten.
             var id = RandomNumberGenerator.GetHexString(12, lowercase: true);
-            account = _factory.Create(AccountFolder.Create(_root, id, trimmed));
+            account = _factory.Create(AccountFolder.Create(_root, id, trimmed, source));
             _accounts = [.. _accounts, account];
             if (_stoppingToken is { } stoppingToken)
             {

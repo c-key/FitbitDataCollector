@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Garmin;
 using HealthDataCollector.Google;
 using HealthDataCollector.Web;
 using Microsoft.AspNetCore.DataProtection;
@@ -35,7 +35,9 @@ if (OperatingSystem.IsWindows())
 services.AddHttpClient("google", http => http.Timeout = TimeSpan.FromSeconds(100));
 services.AddSingleton(s => new GoogleOAuthClient(CreateHttpClient(s), google, s.GetRequiredService<TimeProvider>()));
 services.AddSingleton(s => new GoogleIdentityClient(CreateHttpClient(s)));
-services.AddSingleton<IRecordReader, GoogleRecordReader>();
+services.AddHttpClient("garmin", http => http.Timeout = TimeSpan.FromSeconds(100));
+services.AddSingleton(s => new GarminLoginClient(
+    s.GetRequiredService<IHttpClientFactory>().CreateClient("garmin"), s.GetRequiredService<TimeProvider>()));
 
 // Quelle, Datenbank und Abruf entstehen je Konto in der AccountFactory.
 services.AddSingleton<AccountFactory>();
@@ -58,6 +60,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapLogin();
 app.MapGoogle();
+app.MapGarmin();
 app.MapData();
 
 await app.RunAsync();

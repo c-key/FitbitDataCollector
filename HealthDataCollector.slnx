@@ -3,8 +3,14 @@
   <Folder Name="/src/Core/">
     <Project Path="src/Core/HealthDataCollector.Core.csproj" />
   </Folder>
+  <Folder Name="/src/Garmin/">
+    <Project Path="src/Garmin/HealthDataCollector.Garmin.csproj" />
+  </Folder>
   <Folder Name="/src/Google/">
     <Project Path="src/Google/HealthDataCollector.Google.csproj" />
+  </Folder>
+  <Folder Name="/src/Http/">
+    <Project Path="src/Http/HealthDataCollector.Http.csproj" />
   </Folder>
   <Folder Name="/src/Sqlite/">
     <Project Path="src/Sqlite/HealthDataCollector.Sqlite.csproj" />

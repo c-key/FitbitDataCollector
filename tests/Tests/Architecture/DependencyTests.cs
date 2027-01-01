@@ -1,7 +1,9 @@
 using System.Reflection;
 using HealthDataCollector.Core.Application;
 using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Garmin;
 using HealthDataCollector.Google;
+using HealthDataCollector.Http;
 using HealthDataCollector.Sqlite;
 
 namespace HealthDataCollector.Tests.Architecture;
@@ -11,6 +13,8 @@ public class DependencyTests
 {
     private static readonly Assembly Core = typeof(SyncService).Assembly;
     private static readonly Assembly Google = typeof(GoogleHealthSource).Assembly;
+    private static readonly Assembly Garmin = typeof(GarminHealthSource).Assembly;
+    private static readonly Assembly Http = typeof(HealthApiClient).Assembly;
     private static readonly Assembly Sqlite = typeof(HealthDatabase).Assembly;
 
     [Fact]
@@ -34,7 +38,10 @@ public class DependencyTests
     [Fact]
     public void Adapters_do_not_know_each_other_or_the_host()
     {
-        Assert.Equal([Core.GetName().Name], References(Google).Where(IsOwn));
+        string[] coreAndHttp = [Core.GetName().Name!, Http.GetName().Name!];
+        Assert.Equal(coreAndHttp, References(Google).Where(IsOwn).Order());
+        Assert.Equal(coreAndHttp, References(Garmin).Where(IsOwn).Order());
+        Assert.Equal([Core.GetName().Name], References(Http).Where(IsOwn));
         Assert.Equal([Core.GetName().Name], References(Sqlite).Where(IsOwn));
     }
 

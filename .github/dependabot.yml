@@ -8,6 +8,17 @@ updates:
     schedule: { interval: monthly }
     groups:
       dotnet: { patterns: ['Microsoft.*', 'System.*'] }
+    ignore:
+      # Diese Pakete tragen die Versionsnummer von .NET. Das Projekt bleibt auf der LTS-Version.
+      - dependency-name: 'Microsoft.AspNetCore.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Data.Sqlite'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.*'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: { interval: monthly }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }

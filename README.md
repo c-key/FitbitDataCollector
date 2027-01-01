@@ -1,20 +1,21 @@
 # Health Data Collector
 
-Holt deine Fitbit-Daten über die Google Health API, speichert sie lokal in SQLite und zeigt sie im Browser als Diagramme mit Zoom.
+Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, speichert sie lokal in SQLite und zeigt sie im Browser als Diagramme mit Zoom.
 
 - Mehrere Konten, jedes mit eigener Datenbank und eigenem Zugang
 - Ein Abruf holt nur, was in der Datenbank fehlt
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
+- [Android-App](android/README.md), die die Daten in Health Connect schreibt
 - Läuft unter Windows und als Container
 
 Fitbit hat seine eigene Web API abgeschaltet, deshalb nutzt das Projekt den Nachfolger von Google.
-Das Projekt ist kein Produkt von Google oder Fitbit und kein Medizinprodukt.
+Das Projekt ist kein Produkt von Google, Fitbit oder Garmin und kein Medizinprodukt.
 
-**Stand:** Gegen die echte Google-API ist es noch nicht getestet, nur gegen nachgestellte Antworten und im Demo-Modus.
+**Stand:** Gegen die echten APIs von Google und Garmin ist es noch nicht getestet, nur gegen nachgestellte Antworten und im Demo-Modus. Die Android-App ist noch auf keinem Gerät gelaufen.
 Siehe [offene Punkte](docs/offene-punkte.md).
 
-## Ausprobieren ohne Google
+## Ausprobieren ohne Konto
 
 Benötigt das [.NET SDK 10](https://dotnet.microsoft.com/download).
 
@@ -41,7 +42,19 @@ Lehnt Google die Anmeldung mit `invalid_scope` ab, kannst du einzelne Scopes weg
 dotnet user-secrets set "Google:ExcludedScopes:0" "nutrition.readonly" --project src/Web
 ```
 
+## Garmin einrichten
+
+Garmin braucht kein Cloud-Projekt. Jede Person legt unter <https://connect.garmin.com/app/settings/personalApiToken> einen eigenen Schlüssel an. Er gilt je nach Wahl 30 Tage bis ein Jahr, und Garmin zeigt ihn nur einmal.
+
+In der Oberfläche ein Konto mit der Quelle „Garmin Connect“ anlegen, auf „Mit Garmin verbinden“ klicken und den Schlüssel einfügen. Nach Ablauf trägst du dort einen neuen ein.
+
+Garmin erlaubt die API nur für die eigenen Daten und nicht gewerblich. Gib den Schlüssel nicht weiter.
+
+Ein Konto hat genau eine Quelle. Wer Fitbit und Garmin nutzt, legt zwei Konten an, sonst zählten Schritte doppelt.
+
 ## Starten unter Windows
+
+Client-ID und Client-Secret braucht nur Google. Für Garmin reicht der letzte Befehl.
 
 ```powershell
 dotnet user-secrets set "Google:ClientId" "<Client-ID>" --project src/Web
@@ -55,7 +68,7 @@ dotnet user-secrets set "Google:ClientSecret" "<Client-Secret>" --project src/We
 dotnet run --project src/Web
 ```
 
-Auf <http://localhost:5080> ein Konto anlegen und mit Google verbinden. Danach ruft die Anwendung jede Stunde ab, solange sie läuft.
+Auf <http://localhost:5080> ein Konto anlegen und verbinden. Danach ruft die Anwendung jede Stunde ab, solange sie läuft.
 
 Für den Start mit der Anmeldung an Windows das Programm veröffentlichen und eine Aufgabe anlegen (die Aufgabe ist noch nicht getestet):
 
@@ -77,6 +90,8 @@ Den Ordner `secrets` neben `compose.yaml` anlegen. Er steht in `.gitignore` und 
 | `google-client-secret` | Client-Secret |
 | `password` | Passwort des Verwalters, mindestens 12 Zeichen |
 
+Alle drei Dateien müssen vorhanden sein. Wer nur Garmin nutzt, schreibt in die beiden Google-Dateien einen Platzhalter.
+
 Der Container läuft als Benutzer 1654 und muss die Dateien lesen können. Unter Linux reicht `chmod 644` auf die Dateien.
 
 ```powershell
@@ -87,6 +102,8 @@ Der Port ist nur auf dem Docker-Rechner selbst offen. Läuft der Container auf e
 
 - **SSH-Tunnel:** Auf dem PC `ssh -L 5080:localhost:5080 <benutzer>@<nas>` starten und <http://localhost:5080> öffnen. SSH verschlüsselt die Verbindung, bei Google bleibt alles wie eingerichtet. Der Tunnel muss bei jeder Nutzung laufen, am Handy ist das umständlich.
 - **Reverse Proxy mit HTTPS und eigener Domain:** Das NAS bekommt einen Namen mit Zertifikat, zum Beispiel `health.example.net`, und jedes Gerät öffnet die Adresse direkt. In `compose.yaml` `AllowedHosts: health.example.net` und `ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"` setzen und `https://health.example.net/auth/callback` bei Google als Redirect-URI eintragen. Der Name muss nur im Heimnetz oder VPN erreichbar sein, nicht aus dem Internet.
+
+Ein NAS ist nicht nötig. Es lohnt sich, wenn der Abruf ohne eingeschalteten PC laufen soll oder andere Geräte wie das Handy zugreifen.
 
 Den Port nicht ohne HTTPS ins Netz öffnen, sonst gehen Passwort und Gesundheitsdaten unverschlüsselt über die Leitung.
 
@@ -106,20 +123,20 @@ Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
 | `Collector:DataDirectory` | `%LOCALAPPDATA%\HealthDataCollector` | Ordner mit allen Konten |
-| `Collector:KeysDirectory` | Unterordner `keys` | Schlüssel für die Google-Tokens |
-| `Collector:HistoryStart` | drei Jahre zurück | Ältester Tag, z. B. `2020-01-01`. Gilt für alle Konten. Google setzt keine Grenze |
+| `Collector:KeysDirectory` | Unterordner `keys` | Schlüssel für Google-Tokens und Garmin-Schlüssel |
+| `Collector:HistoryStart` | drei Jahre zurück | Ältester Tag, z. B. `2020-01-01`. Gilt für alle Konten. Google setzt keine Grenze, Garmin liefert Verläufe innerhalb eines Tages erst ab 1. Juli 2026 |
 | `Collector:SyncIntervalMinutes` | 60 | Abstand der Abrufe |
-| `Collector:LateDataDays` | 7 | So viele Tage liest der erste Abruf eines Tages erneut, weil Google Daten nachliefert |
+| `Collector:LateDataDays` | 7 | So viele Tage liest der erste Abruf eines Tages erneut, weil die Quellen Daten nachliefern |
 | `Collector:Password` | leer | Passwort des Verwalters, Pflicht für Zugriffe aus dem Netz |
 | `Google:ExcludedScopes` | leer | Scopes, die nicht angefragt werden |
 
 ## Daten weiterverarbeiten
 
-Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name, Passwort als Hash), `health.db` und `google-token.bin`.
+Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name, Passwort als Hash), `health.db` und `google-token.bin` oder `garmin-key.bin`. Messreihen heißen bei Google und Garmin gleich.
 
 | In der Datenbank | Inhalt |
 |---|---|
-| `v_daily` | Ein Wert je Messreihe und Tag |
+| `v_daily` | Ein Wert je Messreihe und Tag, mit dem [Takt](docs/takte.md) der Messwerte |
 | `v_sample` | Alle Einzelwerte mit Orts- und UTC-Zeit |
 | `record` | Schlaf, Training, EKG usw. als Original-JSON |
 | `track` | GPS-Strecken als TCX |
@@ -132,12 +149,13 @@ Lesen geht auch, während die Anwendung läuft.
 
 ## Datenschutz
 
-- Die Anwendung spricht nur mit Google. Es gibt keine Telemetrie, und der Browser lädt nichts von fremden Servern.
-- Sie fragt nur Leserechte an.
-- Den Datenordner darf nur dein Benutzerkonto lesen. Die Datenbanken sind **nicht verschlüsselt**, die Google-Tokens schon.
+- Die Anwendung spricht nur mit Google und Garmin, und mit Garmin nur, wenn ein Konto es nutzt. Es gibt keine Telemetrie, und der Browser lädt nichts von fremden Servern.
+- Bei Google fragt sie nur Leserechte an. Ein Garmin-Schlüssel kennt keine Abstufung, die Anwendung liest damit nur.
+- Trainings von Garmin enthalten im Original-JSON die Koordinaten des Startpunkts.
+- Den Datenordner darf nur dein Benutzerkonto lesen. Die Datenbanken sind **nicht verschlüsselt**, Google-Tokens und Garmin-Schlüssel schon.
 - Ein Kontozugang sieht nur das eigene Konto, der Verwalter alle.
 
-**Sichern:** Anwendung beenden und den Datenordner kopieren. Ohne den Ordner `keys` musst du dich nur neu mit Google verbinden.
+**Sichern:** Anwendung beenden und den Datenordner kopieren. Ohne den Ordner `keys` musst du dich nur neu mit Google verbinden oder den Garmin-Schlüssel neu eintragen.
 
 **Konto entfernen:** in der Oberfläche auf „Trennen“ klicken, Anwendung beenden, Ordner des Kontos löschen.
 

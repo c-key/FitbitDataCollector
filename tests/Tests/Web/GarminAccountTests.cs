@@ -1,0 +1,136 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using HealthDataCollector.Web;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace HealthDataCollector.Tests.Web;
+
+public class GarminAccountTests
+{
+    private const string Key = "geheimer-schluessel";
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Connecting_stores_the_key_encrypted()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ConnectAsync(app, browser, id, 1)).StatusCode);
+
+        var path = Path.Combine(app.DataDirectory, "accounts", id, "garmin-key.bin");
+        Assert.DoesNotContain(Key, Encoding.Latin1.GetString(await File.ReadAllBytesAsync(path, Token)), StringComparison.Ordinal);
+        Assert.Equal(Key, ActivatorUtilities.CreateInstance<ProtectedApiKeyStore>(app.Services, path).Load());
+        Assert.Empty(app.Google.Requests);
+    }
+
+    [Fact]
+    public async Task Account_names_its_source()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        await AddAsync(browser, "Anna");
+
+        var overview = await browser.GetFromJsonAsync<JsonElement>("/api/accounts", Token);
+
+        Assert.Equal("Garmin", overview.GetProperty("accounts")[0].GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public async Task Garmin_account_cannot_start_a_google_login()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"/auth/login?account={id}", Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Same_garmin_account_cannot_feed_two_databases()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var anna = await AddAsync(browser, "Anna");
+        var ben = await AddAsync(browser, "Ben");
+        await ConnectAsync(app, browser, anna, 1);
+
+        var refused = await ConnectAsync(app, browser, ben, 1);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("schon mit einem anderen Konto", await refused.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(app.DataDirectory, "accounts", ben, "garmin-key.bin")));
+    }
+
+    [Fact]
+    public async Task Key_of_another_person_is_refused()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+        await ConnectAsync(app, browser, id, 1);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await ConnectAsync(app, browser, id, 2)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("zeile\numbruch")]
+    [InlineData("schlüssel")]
+    public async Task Malformed_key_never_reaches_garmin(string key)
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendKeyAsync(browser, id, key)).StatusCode);
+        Assert.Empty(app.Garmin.Requests);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.InternalServerError, HttpStatusCode.BadGateway)]
+    public async Task Failed_exchange_is_explained(HttpStatusCode garmin, HttpStatusCode expected)
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+        app.Garmin.Json("{}", garmin);
+
+        var response = await SendKeyAsync(browser, id, Key);
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Contains("Garmin", await response.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Google_account_takes_no_garmin_key()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna", "Google");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendKeyAsync(browser, id, Key)).StatusCode);
+        Assert.Empty(app.Garmin.Requests);
+    }
+
+    private static async Task<string> AddAsync(HttpClient browser, string name, string source = "Garmin")
+    {
+        var response = await browser.PostAsJsonAsync("/api/accounts", new { name, source }, Token);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("id").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> ConnectAsync(CollectorApp app, HttpClient browser, string id, int person)
+    {
+        app.Garmin.Json("""{"access_token":"a"}""").Json($$"""{"userProfileId":{{person}}}""");
+        return SendKeyAsync(browser, id, Key);
+    }
+
+    private static Task<HttpResponseMessage> SendKeyAsync(HttpClient browser, string id, string key) =>
+        browser.PostAsJsonAsync($"/api/accounts/{id}/garmin-key", new { key }, Token);
+}

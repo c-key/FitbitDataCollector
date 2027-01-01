@@ -1,9 +1,11 @@
 using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Http;
 
 namespace HealthDataCollector.Google;
 
 /// <summary>Liefert ein gültiges Access-Token und erneuert es bei Bedarf.</summary>
-public sealed class AccessTokenProvider(ITokenStore store, GoogleOAuthClient oauth, TimeProvider time) : IDisposable
+public sealed class AccessTokenProvider(ITokenStore store, GoogleOAuthClient oauth, TimeProvider time)
+    : IAccessTokens, ISourceConnection
 {
     private static readonly TimeSpan RenewBefore = TimeSpan.FromMinutes(2);
 
@@ -22,7 +24,6 @@ public sealed class AccessTokenProvider(ITokenStore store, GoogleOAuthClient oau
         IsExpired = false;
     }
 
-    /// <param name="rejectedToken">Token, das die API gerade mit 401 abgelehnt hat.</param>
     public async Task<string> GetAsync(string? rejectedToken, CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken);

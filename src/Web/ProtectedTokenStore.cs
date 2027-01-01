@@ -1,19 +1,26 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using HealthDataCollector.Garmin;
 using HealthDataCollector.Google;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace HealthDataCollector.Web;
 
-/// <summary>Legt das Google-Token verschlüsselt als Datei ab.</summary>
-internal sealed partial class ProtectedTokenStore(string path, IDataProtectionProvider protection, ILogger<ProtectedTokenStore> logger)
-    : ITokenStore
-{
-    private readonly IDataProtector _protector = protection.CreateProtector("google-token-v1");
-    private readonly Lock _lock = new();
-    private OAuthToken? _cached;
+internal sealed class ProtectedTokenStore(string path, IDataProtectionProvider protection, ILogger<ProtectedTokenStore> logger)
+    : ProtectedFile<OAuthToken>(path, "google-token-v1", protection, logger), ITokenStore;
 
-    public OAuthToken? Load()
+internal sealed class ProtectedApiKeyStore(string path, IDataProtectionProvider protection, ILogger<ProtectedApiKeyStore> logger)
+    : ProtectedFile<string>(path, "garmin-key-v1", protection, logger), IApiKeyStore;
+
+/// <summary>Legt Zugangsdaten verschlüsselt als Datei ab.</summary>
+internal abstract partial class ProtectedFile<T>(string path, string purpose, IDataProtectionProvider protection, ILogger logger)
+    where T : class
+{
+    private readonly IDataProtector _protector = protection.CreateProtector(purpose);
+    private readonly Lock _lock = new();
+    private T? _cached;
+
+    public T? Load()
     {
         lock (_lock)
         {
@@ -24,7 +31,7 @@ internal sealed partial class ProtectedTokenStore(string path, IDataProtectionPr
 
             try
             {
-                return _cached = JsonSerializer.Deserialize<OAuthToken>(_protector.Unprotect(File.ReadAllBytes(path)));
+                return _cached = JsonSerializer.Deserialize<T>(_protector.Unprotect(File.ReadAllBytes(path)));
             }
             catch (CryptographicException exception)
             {
@@ -35,14 +42,14 @@ internal sealed partial class ProtectedTokenStore(string path, IDataProtectionPr
         }
     }
 
-    public void Save(OAuthToken token)
+    public void Save(T value)
     {
         lock (_lock)
         {
             var temporary = path + ".tmp";
-            File.WriteAllBytes(temporary, _protector.Protect(JsonSerializer.SerializeToUtf8Bytes(token)));
+            File.WriteAllBytes(temporary, _protector.Protect(JsonSerializer.SerializeToUtf8Bytes(value)));
             File.Move(temporary, path, overwrite: true);
-            _cached = token;
+            _cached = value;
         }
     }
 
@@ -55,6 +62,6 @@ internal sealed partial class ProtectedTokenStore(string path, IDataProtectionPr
         }
     }
 
-    [LoggerMessage(LogLevel.Warning, "Das gespeicherte Google-Token lässt sich nicht entschlüsseln.")]
+    [LoggerMessage(LogLevel.Warning, "Die gespeicherten Zugangsdaten lassen sich nicht entschlüsseln.")]
     private static partial void LogUnreadable(ILogger logger, Exception exception);
 }

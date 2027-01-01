@@ -1,0 +1,250 @@
+using System.Text.Json;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Garmin;
+using HealthDataCollector.Google;
+
+namespace HealthDataCollector.Tests.Classical;
+
+/// <summary>Antworten der Garmin Personal API werden zu denselben Messreihen wie bei Google.</summary>
+public class GarminParserTests
+{
+    /// <summary>Selbst gebaut, weil die Namen der Zeitzonen vom Betriebssystem abhängen.</summary>
+    private static readonly TimeZoneInfo Berlin = TimeZoneInfo.CreateCustomTimeZone("Berlin", TimeSpan.FromHours(1), "Berlin", "Winter", "Sommer",
+    [
+        TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), LastSunday(month: 3, hour: 2), LastSunday(month: 10, hour: 3)),
+    ]);
+
+    private static readonly DateTime Midnight = new(2026, 7, 15);
+
+    private const string DailySummary = """
+        {"data":[{"calendarDate":"2026-07-15",
+          "movement":{"steps":{"value":8000,"distanceInMeters":6200},"floorsAscended":{"value":4,"distanceInMeters":12.5}},
+          "calories":{"burnedResting":1700,"burnedActive":400,"burnedTotal":2100,"consumedValue":null},
+          "heartRate":{"restingValue":55},"stress":{"avgLevel":-1},"bodyBattery":{"maxValue":90,"minValue":20},
+          "respiration":{"avgValue":14},"hydration":{"consumedInFractionalMl":1500}}]}
+        """;
+
+    [Fact]
+    public void Daily_summary_has_units_of_the_shared_model()
+    {
+        var point = Assert.Single(Parse("daily-activity", DailySummary));
+
+        Assert.Equal((Midnight, Midnight.AddDays(1)), (point.LocalStart, point.LocalEnd));
+        Assert.Equal(8000, Value(point, "steps"));
+        Assert.Equal(6.2, Value(point, "distance"), 9);
+        Assert.Equal(12.5, Value(point, "elevation_gain"));
+        Assert.Equal(1700, Value(point, "calories_resting"));
+        Assert.NotNull(point.Json);
+    }
+
+    [Fact]
+    public void Placeholders_and_missing_values_are_left_out()
+    {
+        var vitals = Assert.Single(Parse("daily-vitals", DailySummary));
+        var nutrition = Assert.Single(Parse("daily-nutrition", DailySummary));
+
+        Assert.Equal(["resting_heart_rate", "respiratory_rate_day", "body_battery_high", "body_battery_low"], vitals.Values.Select(v => v.MetricKey));
+        Assert.Equal(["hydration"], nutrition.Values.Select(v => v.MetricKey));
+        Assert.Null(vitals.Json);
+    }
+
+    [Fact]
+    public void Day_without_any_value_is_no_point() =>
+        Assert.Empty(Parse("daily-nutrition", """{"data":[{"calendarDate":"2026-07-15","calories":{"consumedValue":null}}]}"""));
+
+    [Fact]
+    public void Heart_rate_columns_follow_the_description()
+    {
+        var points = Parse("heart-rate", """
+            {"startTimestampGMT":{"date":"2026-07-14T22:00:00.0"},"startTimestampLocal":{"date":"2026-07-15T00:00:00.0"},
+             "endTimestampGMT":{"date":"2026-07-15T22:00:00.0"},"endTimestampLocal":{"date":"2026-07-16T00:00:00.0"},
+             "heartRateValueDescriptors":[{"index":1,"key":"timestamp"},{"index":0,"key":"heartrate"}],
+             "heartRateValues":[[60,1784066400000],[null,1784066520000],[62,1784066640000],[99,1784066640000],[0,1784066760000],[61]]}
+            """);
+
+        Assert.Equal([(Midnight, 60), (Midnight.AddMinutes(4), 62)], points.Select(p => (p.LocalStart, p.Values[0].Value)));
+        Assert.All(points, p => Assert.Equal(120, p.OffsetMinutes));
+    }
+
+    [Fact]
+    public void Curve_recorded_while_travelling_keeps_the_local_time()
+    {
+        var point = Assert.Single(Parse("heart-rate", """
+            {"startTimestampGMT":"2026-07-15T04:00:00.0","startTimestampLocal":"2026-07-15T00:00:00.0",
+             "endTimestampGMT":"2026-07-16T04:00:00.0","endTimestampLocal":"2026-07-16T00:00:00.0",
+             "heartRateValueDescriptors":[{"index":0,"key":"timestamp"},{"index":1,"key":"heartrate"}],
+             "heartRateValues":[[1784088000000,60]]}
+            """));
+
+        Assert.Equal((Midnight, -240), (point.LocalStart, point.OffsetMinutes));
+    }
+
+    [Fact]
+    public void Offset_changes_within_the_day_of_the_clock_change()
+    {
+        // 25.10.2026: Um 3 Uhr Sommerzeit (1 Uhr UTC) wird es wieder 2 Uhr.
+        var points = Parse("heart-rate", """
+            {"startTimestampGMT":"2026-10-24T22:00:00.0","startTimestampLocal":"2026-10-25T00:00:00.0",
+             "endTimestampGMT":"2026-10-25T23:00:00.0","endTimestampLocal":"2026-10-26T00:00:00.0",
+             "heartRateValueDescriptors":[{"index":0,"key":"timestamp"},{"index":1,"key":"heartrate"}],
+             "heartRateValues":[[1792886400000,60],[1792893600000,61]]}
+            """);
+
+        Assert.Equal([120, 60], points.Select(p => p.OffsetMinutes));
+    }
+
+    [Fact]
+    public void Body_battery_may_be_zero_but_not_negative()
+    {
+        var points = Parse("body-battery", """
+            [{"date":"2026-07-15","startTimestampGMT":"2026-07-14T22:00:00.0","startTimestampLocal":"2026-07-15T00:00:00.0",
+              "bodyBatteryValueDescriptorDTOList":[{"bodyBatteryValueDescriptorIndex":0,"bodyBatteryValueDescriptorKey":"timestamp"},
+                                                   {"bodyBatteryValueDescriptorIndex":1,"bodyBatteryValueDescriptorKey":"bodyBatteryLevel"}],
+              "bodyBatteryValuesArray":[[1784066400000,0],[1784066580000,-1],[1784066760000,50]]}]
+            """);
+
+        Assert.Equal([0, 50], points.Select(p => p.Values[0].Value));
+    }
+
+    [Fact]
+    public void Oxygen_uses_the_hourly_averages()
+    {
+        var point = Assert.Single(Parse("oxygen-saturation", """
+            {"startTimestampGMT":"2026-07-14T22:00:00.0","startTimestampLocal":"2026-07-15T00:00:00.0",
+             "spO2HourlyAveragesDescriptorList":[{"spo2ValueDescIndex":0,"spo2ValueDescKey":"timestamp"},{"spo2ValueDescIndex":1,"spo2ValueDescKey":"spo2Level"}],
+             "spO2HourlyAverages":[[1784066400000,96]],"spO2SingleValues":null}
+            """));
+
+        Assert.Equal((Midnight, 96), (point.LocalStart, point.Values[0].Value));
+    }
+
+    [Fact]
+    public void Night_variability_keeps_five_minute_readings()
+    {
+        var points = Parse("heart-rate-variability", """
+            {"hrvReadings":[{"hrvValue":48,"readingTimeGMT":"2026-07-15T00:00:00.0","readingTimeLocal":"2026-07-15T02:00:00.0"},
+                            {"hrvValue":51,"readingTimeGMT":"2026-07-15T00:05:00.0","readingTimeLocal":"2026-07-15T02:05:00.0"}]}
+            """);
+
+        Assert.Equal([(Midnight.AddHours(2), 48), (Midnight.AddMinutes(125), 51)], points.Select(p => (p.LocalStart, p.Values[0].Value)));
+    }
+
+    [Fact]
+    public void Night_and_naps_are_separate_sessions()
+    {
+        var points = Parse("sleep", Night("2026-07-15"));
+
+        Assert.Equal([450, 30], points.Select(p => Value(p, "sleep_asleep")));
+        Assert.Equal(60, Value(points[0], "sleep_deep"));
+        Assert.Equal(81, Value(points[0], "sleep_score"));
+        Assert.Equal((Midnight.AddHours(-1), Midnight.AddHours(7), 120), (points[0].LocalStart, points[0].LocalEnd, points[0].OffsetMinutes));
+        Assert.Equal((Midnight.AddHours(14), Midnight.AddHours(14.5)), (points[1].LocalStart, points[1].LocalEnd));
+    }
+
+    [Fact]
+    public void Sleep_belongs_to_the_day_garmin_names() =>
+        Assert.All(Parse("sleep", Night("2026-07-16")), p => Assert.Equal(new DateOnly(2026, 7, 16), p.Day));
+
+    [Fact]
+    public void Sleep_is_readable_for_the_display()
+    {
+        var sessions = Parse("sleep", Night("2026-07-15")).Select(p => new GarminRecordReader().ReadSleep(Stored(p))!).ToList();
+
+        Assert.Equal([(false, 450), (true, 30)], sessions.Select(s => (s.IsNap, s.MinutesAsleep)));
+        Assert.All(sessions, s => Assert.Empty(s.Stages));
+    }
+
+    [Theory]
+    [InlineData("\"Abendrunde\"", "Abendrunde")]
+    [InlineData("null", "running")]
+    public void Training_is_readable_for_the_display(string name, string title)
+    {
+        var point = Assert.Single(Parse("exercise", $$$"""
+            [{"activityId":12345678901,"activityName":{{{name}}},"activityType":{"typeKey":"running"},
+              "startTimeGMT":"2026-07-15 16:00:00","startTimeLocal":"2026-07-15 18:00:00",
+              "duration":1800,"distance":5000,"calories":350,"averageHR":145,"vO2MaxValue":47}]
+            """));
+
+        var session = new GarminRecordReader().ReadExercise(Stored(point));
+
+        Assert.Equal(("12345678901", false), (point.Name, point.HasTrack));
+        Assert.Equal((5, 47), (Value(point, "exercise_distance"), Value(point, "vo2_max")));
+        Assert.Equal(new ExerciseSession(Midnight.AddHours(18), title, 30, 5, 350, 145), session);
+    }
+
+    [Theory]
+    [InlineData("80500")]
+    [InlineData("80.5")]
+    public void Weight_is_in_kilograms_whatever_garmin_sends(string weight)
+    {
+        var point = Assert.Single(Parse("weight", $$$"""
+            {"dailyWeightSummaries":[{"allWeightMetrics":[
+              {"calendarDate":"2026-07-15","date":1784102400000,"timestampGMT":1784095200000,"weight":{{{weight}}},"bodyFat":18.5,"muscleMass":null}]}]}
+            """));
+
+        Assert.Equal((80.5, 18.5), (Value(point, "weight"), Value(point, "body_fat")));
+        Assert.Equal((Midnight.AddHours(8), 120, 2), (point.LocalStart, point.OffsetMinutes, point.Values.Count));
+    }
+
+    [Fact]
+    public void Time_without_a_usable_offset_gets_the_zone_of_the_computer()
+    {
+        var point = Assert.Single(Parse("weight", """
+            {"dailyWeightSummaries":[{"allWeightMetrics":[{"date":1784095200000,"timestampGMT":1784095200000,"weight":80500}]}]}
+            """));
+
+        Assert.Equal((Midnight.AddHours(8), 120), (point.LocalStart, point.OffsetMinutes));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("[{}]")]
+    [InlineData("""{"data":[null],"heartRateValues":[[1]],"hrvReadings":[{"hrvValue":5}],"dailyWeightSummaries":[{}]}""")]
+    public void Unexpected_answers_yield_no_points(string json) =>
+        Assert.All(GarminDataTypeCatalog.All, type => Assert.Empty(Parse(type.Id, json)));
+
+    [Fact]
+    public void Shared_metrics_mean_the_same_for_both_sources()
+    {
+        var google = GoogleDataTypeCatalog.All.SelectMany(t => t.ToDomain().Metrics).ToDictionary(m => m.Key);
+        var shared = GarminDataTypeCatalog.All.SelectMany(t => t.ToDomain().Metrics).Where(m => google.ContainsKey(m.Key)).ToList();
+
+        Assert.True(shared.Count > 20);
+        Assert.Equal(shared.Select(m => google[m.Key]), shared);
+    }
+
+    [Fact]
+    public void Catalog_uses_every_metric_key_once()
+    {
+        var keys = GarminDataTypeCatalog.All.SelectMany(t => t.Metrics).Select(m => m.Metric.Key).ToList();
+
+        Assert.Equal(keys.Distinct(), keys);
+    }
+
+    private static TimeZoneInfo.TransitionTime LastSunday(int month, int hour) =>
+        TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, hour, 0, 0), month, 5, DayOfWeek.Sunday);
+
+    private static string Night(string calendarDate) => $$"""
+        [{"calendarDate":"{{calendarDate}}","sleepTimeSeconds":27000,"deepSleepSeconds":3600,"sleepScores":{ "overall": { "value": 81 } },
+          "sleepStartTimestampGMT":1784062800000,"sleepStartTimestampLocal":1784070000000,
+          "sleepEndTimestampGMT":1784091600000,"sleepEndTimestampLocal":1784098800000,
+          "dailyNapDTOS":[{"calendarDate":"{{calendarDate}}","napTimeSec":1800,
+            "napStartTimestampGMT":"2026-07-15T12:00:00.0","napEndTimestampGMT":"2026-07-15T12:30:00.0",
+            "napStartTimeOffset":120,"napEndTimeOffset":120}]}]
+        """;
+
+    private static double Value(DataPoint point, string key) => point.Values.Single(v => v.MetricKey == key).Value;
+
+    private static StoredRecord Stored(DataPoint point) =>
+        new(point.Name, point.LocalStart, point.LocalEnd, point.OffsetMinutes, point.Json!, point.HasTrack);
+
+    private static List<DataPoint> Parse(string typeId, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var type = GarminDataTypeCatalog.All.Single(t => t.Id == typeId);
+        return [.. type.Read(type, document.RootElement, Berlin)];
+    }
+}

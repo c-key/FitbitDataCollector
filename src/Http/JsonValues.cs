@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
 
-namespace HealthDataCollector.Google;
+namespace HealthDataCollector.Http;
 
 /// <summary>
-/// Liest Werte aus Google-JSON. Google liefert int64 als Zeichenkette und Dauern als „90s“,
+/// Liest Werte aus JSON. Google liefert int64 als Zeichenkette und Dauern als „90s“,
 /// fehlende Felder ergeben null.
 /// </summary>
-internal static class JsonValues
+public static class JsonValues
 {
     public static JsonElement? Find(JsonElement element, string path)
     {
@@ -45,7 +45,7 @@ internal static class JsonValues
         Timestamp(element, timePath)?.ToOffset(TimeSpan.FromMinutes(Math.Round((Seconds(element, offsetPath) ?? 0) / 60)));
 
     /// <summary>Wert aus dem Listeneintrag, dessen Feld <paramref name="key"/> gleich <paramref name="expected"/> ist.</summary>
-    public static double? Single(JsonElement element, string listPath, string key, string expected, string valuePath)
+    public static double? FromList(JsonElement element, string listPath, string key, string expected, string valuePath)
     {
         if (Find(element, listPath) is not { ValueKind: JsonValueKind.Array } list)
         {

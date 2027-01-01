@@ -21,8 +21,20 @@ const OUTCOMES = {
   Completed: 'Abruf fertig',
   AlreadyRunning: 'Abruf läuft schon',
   NotAuthorized: 'Nicht verbunden',
-  SourceUnreachable: 'Google nicht erreichbar',
   Failed: 'Abruf abgebrochen, siehe Protokoll',
+};
+
+const SOURCES = {
+  Google: {
+    expired: 'Die Google-Anmeldung ist abgelaufen',
+    disconnect: 'Google-Zugriff widerrufen? Die gespeicherten Daten bleiben erhalten.',
+    notRevoked: 'Lokal getrennt. Google hat den Widerruf nicht bestätigt, bitte unter myaccount.google.com/connections prüfen.',
+  },
+  Garmin: {
+    expired: 'Der Garmin-Schlüssel ist abgelaufen oder gelöscht',
+    disconnect: 'Garmin-Schlüssel hier löschen? Die gespeicherten Daten bleiben erhalten.',
+    notRevoked: 'Der Schlüssel ist hier gelöscht. Bei Garmin gilt er weiter, bis du ihn unter connect.garmin.com/app/settings/personalApiToken löschst.',
+  },
 };
 
 const state = {
@@ -38,6 +50,7 @@ const state = {
   load: 0,
 };
 
+const currentAccount = () => state.app.accounts.find(a => a.id === state.account);
 const accountPath = path => `/api/accounts/${encodeURIComponent(state.account)}/${path}`;
 
 function element(name, properties, ...children) {
@@ -65,7 +78,7 @@ function showMessage(text) {
 const betaBadge = () => element('span', {
   className: 'badge',
   textContent: 'Beta',
-  title: 'Google kann Aufbau und Werte dieses Datentyps noch ändern.',
+  title: 'Die Quelle kann Aufbau und Werte dieses Datentyps noch ändern.',
 });
 
 // --- Zeitraum
@@ -258,12 +271,15 @@ async function refreshStatus() {
     return;
   }
 
-  const { demo, configured } = state.app;
-  byId('connect').hidden = demo || (status.connected && !status.loginExpired);
+  const { demo } = state.app;
+  const { source } = currentAccount();
+  const needsLogin = !demo && (!status.connected || status.loginExpired);
+  byId('connect').hidden = !needsLogin || source !== 'Google';
+  byId('enter-key').hidden = !needsLogin || source !== 'Garmin';
   byId('connect').href = `/auth/login?account=${encodeURIComponent(account)}`;
   byId('disconnect').hidden = demo || !status.connected;
   byId('sync').disabled = !status.connected || status.currentStep != null;
-  byId('status').textContent = describeStatus(status, configured);
+  byId('status').textContent = describeStatus(status, source);
   renderTypes(status.types);
 
   // Beim Nachladen der Historie erscheinen nach und nach neue Messreihen.
@@ -278,13 +294,13 @@ async function refreshStatus() {
   }
 }
 
-function describeStatus(status, configured) {
-  if (!configured) {
+function describeStatus(status, source) {
+  if (source === 'Google' && !state.app.configured) {
     return 'Google ist noch nicht eingerichtet';
   }
 
   if (status.loginExpired) {
-    return 'Die Google-Anmeldung ist abgelaufen';
+    return SOURCES[source].expired;
   }
 
   if (status.currentStep) {
@@ -297,7 +313,8 @@ function describeStatus(status, configured) {
 
   const when = new Date(status.lastRun.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
   const errors = status.types.filter(t => t.granted && t.lastError).length;
-  return `${OUTCOMES[status.lastRun.outcome]}, ${when}${errors > 0 ? `, ${errors} Datentypen mit Fehler` : ''}`;
+  const outcome = OUTCOMES[status.lastRun.outcome] ?? `${source} nicht erreichbar`;
+  return `${outcome}, ${when}${errors > 0 ? `, ${errors} Datentypen mit Fehler` : ''}`;
 }
 
 const numberOrEmpty = value => value?.toLocaleString('de-DE') ?? '';
@@ -364,7 +381,7 @@ async function addAccount(event) {
   event.preventDefault();
   byId('account-error').textContent = '';
   try {
-    const added = await post('/api/accounts', { name: byId('account-name').value });
+    const added = await post('/api/accounts', { name: byId('account-name').value, source: byId('account-source').value });
     byId('account-dialog').close();
     state.app = await request('/api/accounts');
     renderAccounts();
@@ -375,7 +392,21 @@ async function addAccount(event) {
   }
 }
 
-const currentAccount = () => state.app.accounts.find(a => a.id === state.account);
+async function connectWithKey(event) {
+  event.preventDefault();
+  byId('key-error').textContent = '';
+  try {
+    await post(accountPath('garmin-key'), { key: byId('key').value });
+    byId('key-dialog').close();
+    showMessage(null);
+    await refreshStatus();
+  } catch (error) {
+    byId('key-error').textContent = error.message;
+  } finally {
+    // Der Schlüssel soll nicht länger als nötig in der Seite stehen.
+    byId('key').value = '';
+  }
+}
 
 function openAccess() {
   const { name, hasAccess } = currentAccount();
@@ -448,6 +479,13 @@ byId('add-account').addEventListener('click', () => {
 });
 byId('account-form').addEventListener('submit', addAccount);
 byId('account-cancel').addEventListener('click', () => byId('account-dialog').close());
+byId('enter-key').addEventListener('click', () => {
+  byId('key-form').reset();
+  byId('key-error').textContent = '';
+  byId('key-dialog').showModal();
+});
+byId('key-form').addEventListener('submit', connectWithKey);
+byId('key-cancel').addEventListener('click', () => byId('key-dialog').close());
 byId('access').addEventListener('click', openAccess);
 byId('access-form').addEventListener('submit', changeAccess(path => post(path, { password: byId('access-password').value })));
 byId('access-remove').addEventListener('click', changeAccess(remove));
@@ -459,9 +497,10 @@ byId('sync').addEventListener('click', guarded(async () => {
   setTimeout(guarded(refreshStatus), 1500);
 }));
 byId('disconnect').addEventListener('click', guarded(async () => {
-  if (confirm('Google-Zugriff widerrufen? Die gespeicherten Daten bleiben erhalten.')) {
+  const texts = SOURCES[currentAccount().source];
+  if (confirm(texts.disconnect)) {
     const { revoked } = await post(accountPath('disconnect'));
-    showMessage(revoked ? null : 'Lokal getrennt. Google hat den Widerruf nicht bestätigt, bitte unter myaccount.google.com/connections prüfen.');
+    showMessage(revoked ? null : texts.notRevoked);
     await refreshStatus();
   }
 }));

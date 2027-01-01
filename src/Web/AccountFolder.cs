@@ -1,12 +1,20 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace HealthDataCollector.Web;
 
-/// <param name="GoogleUserId">Kennung des Google-Kontos, null bis zur ersten Anmeldung.</param>
-/// <param name="PasswordHash">null, solange das Konto keinen eigenen Zugang hat.</param>
-internal sealed record AccountProfile(string Name, string? GoogleUserId, string? PasswordHash = null);
+[JsonConverter(typeof(JsonStringEnumConverter<SourceKind>))]
+internal enum SourceKind
+{
+    Google,
+    Garmin,
+}
 
-/// <summary>Alles zu einem Konto liegt in einem eigenen Ordner: Profil, Datenbank und verschlüsseltes Google-Token.</summary>
+/// <param name="SourceUserId">Kennung der Person bei Google oder Garmin, null bis zur ersten Anmeldung. Der Name in der Datei stammt aus der Zeit vor Garmin.</param>
+/// <param name="PasswordHash">null, solange das Konto keinen eigenen Zugang hat.</param>
+internal sealed record AccountProfile(string Name, [property: JsonPropertyName("GoogleUserId")] string? SourceUserId, string? PasswordHash = null, SourceKind Source = SourceKind.Google);
+
+/// <summary>Alles zu einem Konto liegt in einem eigenen Ordner: Profil, Datenbank und verschlüsselte Zugangsdaten.</summary>
 internal sealed class AccountFolder
 {
     private const string ProfileFile = "account.json";
@@ -28,6 +36,8 @@ internal sealed class AccountFolder
 
     public string TokenPath => Path.Combine(_path, "google-token.bin");
 
+    public string ApiKeyPath => Path.Combine(_path, "garmin-key.bin");
+
     public static IReadOnlyList<AccountFolder> ReadAll(string root) =>
     [
         .. from path in Directory.EnumerateDirectories(root)
@@ -39,11 +49,11 @@ internal sealed class AccountFolder
            select new AccountFolder(path, profile),
     ];
 
-    public static AccountFolder Create(string root, string id, string name)
+    public static AccountFolder Create(string root, string id, string name, SourceKind source)
     {
         var path = Path.Combine(root, id);
         PrivateDirectory.Ensure(path);
-        var folder = new AccountFolder(path, new AccountProfile(name, GoogleUserId: null));
+        var folder = new AccountFolder(path, new AccountProfile(name, SourceUserId: null, Source: source));
         folder.Update(profile => profile);
         return folder;
     }

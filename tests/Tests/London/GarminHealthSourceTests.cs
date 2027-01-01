@@ -1,0 +1,205 @@
+using System.Buffers.Text;
+using System.Net;
+using System.Text;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Garmin;
+using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
+
+namespace HealthDataCollector.Tests.London;
+
+/// <summary>Welche Anfragen gehen an Garmin, und wie reagiert der Adapter auf Antworten?</summary>
+public sealed class GarminHealthSourceTests : IDisposable
+{
+    private static readonly DateOnly Day = new(2026, 7, 15);
+    private static readonly DateTimeOffset Now = new(2026, 7, 20, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly StubHttp _http = new();
+    private readonly HttpClient _client;
+    private readonly FakeTimeProvider _time = new(Now);
+    private readonly IApiKeyStore _store = Substitute.For<IApiKeyStore>();
+    private readonly GarminTokenProvider _tokens;
+    private readonly GarminHealthSource _source;
+
+    public GarminHealthSourceTests()
+    {
+        _client = new HttpClient(_http);
+        _store.Load().Returns("schluessel");
+        _tokens = new GarminTokenProvider(_store, new GarminLoginClient(_client, _time), _time);
+        _source = new GarminHealthSource(_client, _tokens, _time);
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        _tokens.Dispose();
+        _client.Dispose();
+        _http.Dispose();
+    }
+
+    [Fact]
+    public async Task Key_is_exchanged_once_for_several_requests()
+    {
+        Login("token-1").Json("{}").Json("{}");
+
+        await FetchAsync("daily-activity", Day, 1);
+        await FetchAsync("daily-vitals", Day, 1);
+
+        Assert.Equal(["schluessel", "token-1", "token-1"], _http.Requests.Select(r => r.BearerToken));
+    }
+
+    [Fact]
+    public async Task Ranges_are_sent_with_an_inclusive_end()
+    {
+        Login("token-1").Json("{}");
+
+        await FetchAsync("daily-activity", Day, 7);
+
+        Assert.Equal("/usersummary-service/v2/dailysummaries?startDate=2026-07-15&endDate=2026-07-21", _http.Requests[1].Uri.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task Curves_need_one_request_per_day()
+    {
+        Login("token-1").Json("{}").Json("{}");
+
+        await FetchAsync("heart-rate", Day, 2);
+
+        Assert.Equal(["?date=2026-07-15", "?date=2026-07-16"], _http.Requests.Skip(1).Select(r => r.Query));
+    }
+
+    [Fact]
+    public async Task Curves_are_not_requested_for_days_garmin_does_not_offer()
+    {
+        Login("token-1").Json("{}");
+
+        await FetchAsync("heart-rate", new DateOnly(2026, 6, 25), 6);
+        Assert.Empty(_http.Requests);
+
+        await FetchAsync("heart-rate", new DateOnly(2026, 6, 29), 3);
+        Assert.Equal("?date=2026-07-01", _http.Requests[1].Query);
+    }
+
+    [Fact]
+    public async Task Activities_are_read_page_by_page()
+    {
+        Login("token-1").Json(Activities(50)).Json(Activities(2));
+
+        var points = await FetchAsync("exercise", Day, 1);
+
+        Assert.Equal(52, points.Count);
+        Assert.EndsWith("&start=50&limit=50", _http.Requests[2].Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Empty_answer_means_no_data()
+    {
+        Login("token-1").Json("");
+
+        Assert.Empty(await FetchAsync("heart-rate-variability", Day, 1));
+    }
+
+    [Fact]
+    public async Task Points_outside_the_range_are_dropped()
+    {
+        Login("token-1").Json("""
+            {"data":[{"calendarDate":"2026-07-15","movement":{"steps":{"value":1}}},{"calendarDate":"2026-07-16","movement":{"steps":{"value":2}}}]}
+            """);
+
+        Assert.Single(await FetchAsync("daily-activity", Day, 1));
+    }
+
+    [Fact]
+    public async Task Token_is_exchanged_again_before_it_expires()
+    {
+        Login(Jwt(Now.AddHours(24))).Json("{}");
+        await FetchAsync("daily-activity", Day, 1);
+        _time.Advance(TimeSpan.FromHours(23));
+        _http.Json("{}");
+        await FetchAsync("daily-activity", Day, 1);
+        Assert.Equal(3, _http.Requests.Count);
+
+        _time.Advance(TimeSpan.FromMinutes(59));
+        Login("token-2").Json("{}");
+        await FetchAsync("daily-activity", Day, 1);
+
+        Assert.Equal("token-2", _http.Requests[^1].BearerToken);
+    }
+
+    [Theory]
+    [InlineData("token-ohne-punkte")]
+    [InlineData("a.!.c")]
+    [InlineData("a.YWJj.c")]
+    public async Task Token_without_readable_expiry_is_used_for_an_hour(string token)
+    {
+        Login(token);
+
+        var result = await new GarminLoginClient(_client, _time).ExchangeAsync("schluessel", Token);
+
+        Assert.Equal(Now.AddHours(1), result.ExpiresAt);
+        Assert.DoesNotContain(token, result.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Refused_key_requires_a_new_one(HttpStatusCode status)
+    {
+        _http.Json("{}", status);
+
+        await Assert.ThrowsAsync<ReauthorizationRequiredException>(() => FetchAsync("sleep", Day, 1));
+
+        Assert.True(_tokens.IsExpired);
+        _store.DidNotReceive().Delete();
+    }
+
+    [Fact]
+    public async Task Block_page_is_an_outage_and_not_a_wrong_key()
+    {
+        _http.Json("<html>", HttpStatusCode.Forbidden, r => r.Content.Headers.ContentType = new("text/html"));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => FetchAsync("sleep", Day, 1));
+
+        Assert.False(_tokens.IsExpired);
+    }
+
+    [Fact]
+    public async Task Without_a_key_nothing_is_offered()
+    {
+        Assert.Equal(_source.DataTypes, await _source.GetGrantedTypesAsync(Token));
+        _store.Load().Returns((string?)null);
+
+        Assert.Empty(await _source.GetGrantedTypesAsync(Token));
+        await Assert.ThrowsAsync<ReauthorizationRequiredException>(() => FetchAsync("sleep", Day, 1));
+        Assert.Empty(_http.Requests);
+    }
+
+    [Fact]
+    public async Task Disconnecting_deletes_the_key_but_cannot_revoke_it()
+    {
+        Assert.False(await _tokens.DisconnectAsync(Token));
+
+        _store.Received(1).Delete();
+        Assert.Empty(_http.Requests);
+    }
+
+    [Fact]
+    public async Task Tracks_are_not_available()
+    {
+        Assert.False(await _source.IsGrantedAsync(Token));
+        Assert.Null(await _source.FetchTrackAsync("1", Token));
+    }
+
+    private StubHttp Login(string token) => _http.Json($$"""{"access_token":"{{token}}"}""");
+
+    private static string Jwt(DateTimeOffset expiresAt) =>
+        $"a.{Base64Url.EncodeToString(Encoding.UTF8.GetBytes($$"""{"exp":{{expiresAt.ToUnixTimeSeconds()}}}"""))}.c";
+
+    private static string Activities(int count) =>
+        $"[{string.Join(',', Enumerable.Range(1, count).Select(i => $$"""{"activityId":{{i}},"startTimeGMT":"2026-07-15 10:00:00","duration":60}"""))}]";
+
+    private Task<IReadOnlyList<DataPoint>> FetchAsync(string typeId, DateOnly start, int days) =>
+        _source.FetchAsync(_source.DataTypes.Single(t => t.Id == typeId), new DayRange(start, start.AddDays(days)), Token);
+}

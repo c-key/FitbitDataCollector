@@ -204,8 +204,12 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
                 connection.Execute(
                     """
                     DELETE FROM daily WHERE metric_id = $id AND day = $day;
-                    INSERT INTO daily (metric_id, day, n, min, max, avg, sum)
-                    SELECT metric_id, $day, count(*), min(value), max(value), avg(value), sum(value)
+                    INSERT INTO daily (metric_id, day, n, min, max, avg, sum, cadence_seconds)
+                    SELECT metric_id, $day, count(*), min(value), max(value), avg(value), sum(value), (
+                        SELECT gap FROM (
+                            SELECT local_ts - lag(local_ts) OVER (ORDER BY local_ts) AS gap
+                            FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end)
+                        WHERE gap > 0 GROUP BY gap ORDER BY count(*) DESC, gap LIMIT 1)
                     FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end
                     GROUP BY metric_id;
                     DELETE FROM five_minutes WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end;

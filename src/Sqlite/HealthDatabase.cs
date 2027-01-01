@@ -98,6 +98,27 @@ public sealed class HealthDatabase : IDisposable
         SELECT metric_id, local_ts / 300 * 300, count(*), min(value), max(value), sum(value)
         FROM sample GROUP BY 1, 2;
         """,
+
+        // Der Takt hängt von Quelle, Gerät und Datenalter ab. Deshalb steht er bei jedem Tag.
+        """
+        -- cadence_seconds: häufigster Abstand zweier Werte an diesem Tag, NULL bei nur einem Zeitpunkt.
+        ALTER TABLE daily ADD COLUMN cadence_seconds INTEGER;
+
+        UPDATE daily SET cadence_seconds = (
+            SELECT gap FROM (
+                SELECT local_ts - lag(local_ts) OVER (ORDER BY local_ts) AS gap
+                FROM sample
+                WHERE metric_id = daily.metric_id
+                  AND local_ts >= unixepoch(daily.day) AND local_ts < unixepoch(daily.day, '+1 day'))
+            WHERE gap > 0 GROUP BY gap ORDER BY count(*) DESC, gap LIMIT 1);
+
+        DROP VIEW v_daily;
+        CREATE VIEW v_daily AS
+        SELECT m.key AS metric, m.unit, d.day,
+               CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END AS value,
+               d.min, d.max, d.n, d.cadence_seconds
+        FROM daily d JOIN metric m ON m.id = d.metric_id;
+        """,
     ];
 
     private readonly string _connectionString;

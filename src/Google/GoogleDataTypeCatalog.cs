@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HealthDataCollector.Core.Domain;
-using static HealthDataCollector.Google.JsonValues;
+using static HealthDataCollector.Http.JsonValues;
 
 namespace HealthDataCollector.Google;
 
@@ -97,7 +97,7 @@ internal static class GoogleDataTypeCatalog
             Sum("nutrition_carbs", "Kohlenhydrate", "g", "totalCarbohydrate.grams"),
             Sum("nutrition_fat", "Fett", "g", "totalFat.grams"),
             Metric("nutrition_protein", "Eiweiß", "g", Aggregation.Sum,
-                v => Single(v, "nutrients", "nutrient", "PROTEIN", "quantity.grams"))),
+                v => FromList(v, "nutrients", "nutrient", "PROTEIN", "quantity.grams"))),
         Interval("hydration-log", "hydrationLog", Nutrition, NutritionScope,
             Sum("hydration", "Trinkmenge", "ml", "amountConsumed.milliliters")),
 
@@ -194,13 +194,13 @@ internal static class GoogleDataTypeCatalog
         Metric(key, label, unit, Aggregation.Sum, v => Number(v, path) * factor);
 
     private static GoogleMetric Zone(string key, string label, string zone) =>
-        Metric(key, label, "kcal", Aggregation.Sum, v => Single(v, "caloriesInHeartRateZones", "heartRateZone", zone, "kcal"));
+        Metric(key, label, "kcal", Aggregation.Sum, v => FromList(v, "caloriesInHeartRateZones", "heartRateZone", zone, "kcal"));
 
     private static GoogleMetric SleepStage(string key, string label, string stage) =>
-        Metric(key, label, "min", Aggregation.Sum, v => Single(v, "summary.stagesSummary", "type", stage, "minutes"));
+        Metric(key, label, "min", Aggregation.Sum, v => FromList(v, "summary.stagesSummary", "type", stage, "minutes"));
 
     private static GoogleMetric ActiveLevel(string key, string label, string level) =>
-        Metric(key, label, "min", Aggregation.Sum, v => Single(v, "activeMinutesByActivityLevel", "activityLevel", level, "activeMinutes"));
+        Metric(key, label, "min", Aggregation.Sum, v => FromList(v, "activeMinutesByActivityLevel", "activityLevel", level, "activeMinutes"));
 
     private static GoogleMetric MinutesWhen(string key, string label, string property, string expected) =>
         Metric(key, label, "min", Aggregation.Sum, v => Text(v, property) == expected ? IntervalMinutes(v) : null);

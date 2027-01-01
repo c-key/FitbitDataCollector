@@ -1,7 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using HealthDataCollector.Core.Ports;
-using static HealthDataCollector.Google.JsonValues;
+using static HealthDataCollector.Http.JsonValues;
 
 namespace HealthDataCollector.Google;
 

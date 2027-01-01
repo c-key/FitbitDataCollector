@@ -27,7 +27,7 @@ internal static class DataEndpoints
             HasPassword = options.Password.Length > 0,
             IsAdmin = access.IsAdmin(user),
             Configured = options.Demo || google.IsConfigured,
-            Accounts = access.Visible(user).Select(a => new { a.Id, a.Name, HasAccess = a.PasswordHash is not null }),
+            Accounts = access.Visible(user).Select(a => new { a.Id, a.Name, Source = a.Kind, HasAccess = a.PasswordHash is not null }),
         });
         app.MapPost("/api/accounts", (
             NewAccount request, ClaimsPrincipal user, AccountAccess access, CollectorOptions options, AccountRegistry accounts) =>
@@ -37,7 +37,7 @@ internal static class DataEndpoints
                 return Forbidden();
             }
 
-            return !options.Demo && accounts.TryAdd(request.Name, out var account)
+            return !options.Demo && accounts.TryAdd(request.Name, request.Source, out var account)
                 ? Results.Ok(new { account.Id, account.Name })
                 : Results.BadRequest(new { error = "Der Name ist leer, zu lang oder schon vergeben." });
         });
@@ -96,7 +96,7 @@ internal static class DataEndpoints
         return new
         {
             Connected = granted.Count > 0,
-            LoginExpired = account.Tokens.IsExpired,
+            LoginExpired = account.Connection.IsExpired,
             account.CurrentStep,
             LastRun = account.LastRun is { } run ? new { run.At, Outcome = run.Outcome?.ToString() ?? "Failed" } : null,
             Types = account.Source.DataTypes.Select(t => new
@@ -153,33 +153,40 @@ internal static class DataEndpoints
             });
     }
 
-    private static IResult GetSleep(Account account, long from, long to, IRecordReader reader) =>
+    private static IResult GetSleep(Account account, long from, long to) =>
         !TryGetRange(from, to, out var range)
             ? InvalidRange()
-            : Results.Ok(account.Queries.GetRecords("sleep", range, MaxRecords).Select(reader.ReadSleep).OfType<SleepSession>().Select(s => new
-            {
-                Start = ToSeconds(s.Start),
-                End = ToSeconds(s.End),
-                s.IsNap,
-                s.MinutesAsleep,
-                Stages = s.Stages.Select(stage => new
+            : Results.Ok(
+                from stored in account.Queries.GetRecords("sleep", range, MaxRecords)
+                let s = account.Records.ReadSleep(stored)
+                where s is not null
+                select new
                 {
-                    Start = ToSeconds(stage.Start),
-                    End = ToSeconds(stage.End),
-                    Kind = stage.Kind.ToString(),
-                }),
-            }));
+                    Start = ToSeconds(s.Start),
+                    End = ToSeconds(s.End),
+                    stored.OffsetMinutes,
+                    s.IsNap,
+                    s.MinutesAsleep,
+                    Stages = s.Stages.Select(stage => new
+                    {
+                        Start = ToSeconds(stage.Start),
+                        End = ToSeconds(stage.End),
+                        Kind = stage.Kind.ToString(),
+                    }),
+                });
 
-    private static IResult GetExercises(Account account, long from, long to, IRecordReader reader) =>
+    private static IResult GetExercises(Account account, long from, long to) =>
         !TryGetRange(from, to, out var range)
             ? InvalidRange()
             : Results.Ok(
                 from stored in account.Queries.GetRecords("exercise", range, MaxRecords)
-                let exercise = reader.ReadExercise(stored)
+                let exercise = account.Records.ReadExercise(stored)
                 where exercise is not null
                 select new
                 {
                     Start = ToSeconds(exercise.Start),
+                    End = ToSeconds(stored.LocalEnd),
+                    stored.OffsetMinutes,
                     exercise.Title,
                     exercise.Minutes,
                     exercise.DistanceKm,
@@ -236,7 +243,7 @@ internal static class DataEndpoints
 
     private static long ToSeconds(DateTime local) => (long)(local - DateTime.UnixEpoch).TotalSeconds;
 
-    internal sealed record NewAccount(string? Name);
+    internal sealed record NewAccount(string? Name, SourceKind Source = SourceKind.Google);
 
     internal sealed record NewPassword(string? Password);
 }

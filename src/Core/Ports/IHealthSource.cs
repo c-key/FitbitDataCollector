@@ -25,6 +25,17 @@ public interface ITrackSource
     Task<string?> FetchTrackAsync(string exerciseName, CancellationToken cancellationToken);
 }
 
+/// <summary>Die Anmeldung eines Kontos bei seiner Quelle.</summary>
+public interface ISourceConnection : IDisposable
+{
+    /// <summary>Gesetzt, nachdem die Quelle die Anmeldung abgelehnt hat. Der Nutzer muss sich neu anmelden.</summary>
+    bool IsExpired { get; }
+
+    /// <summary>Löscht die Anmeldung lokal und widerruft sie bei der Quelle.</summary>
+    /// <returns>false, wenn die Quelle den Widerruf nicht bestätigt hat.</returns>
+    Task<bool> DisconnectAsync(CancellationToken cancellationToken);
+}
+
 public class HealthSourceException : Exception
 {
     public HealthSourceException(string message)

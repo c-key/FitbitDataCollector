@@ -53,12 +53,12 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
         using var connection = database.Open();
         return connection.Query(
             """
-            SELECT name, local_start, local_end, json,
+            SELECT name, local_start, local_end, offset_min, json,
                    EXISTS (SELECT 1 FROM track WHERE exercise_name = name AND tcx IS NOT NULL)
             FROM record WHERE data_type = $type AND day >= $from AND day < $to
             ORDER BY local_start DESC LIMIT $limit
             """,
-            r => new StoredRecord(r.TextOrNull(0), r.GetInt64(1).ToLocalTime(), r.GetInt64(2).ToLocalTime(), r.GetString(3), r.GetBoolean(4)),
+            r => new StoredRecord(r.TextOrNull(0), r.GetInt64(1).ToLocalTime(), r.GetInt64(2).ToLocalTime(), r.GetInt32(3), r.GetString(4), r.GetBoolean(5)),
             ("$type", dataTypeId),
             ("$from", range.Start.ToText()),
             ("$to", range.End.ToText()),
@@ -109,33 +109,17 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
     {
         using var connection = database.Open();
         // Je Datentyp zählt die Messreihe mit den meisten Werten, die übrigen kommen im selben Takt oder seltener.
-        var busiest = connection.Query(
+        return connection.Query(
             """
-            SELECT m.data_type, d.metric_id, d.day, d.n, t.total, max(d.n)
+            SELECT m.data_type, d.n, d.cadence_seconds, t.total, max(d.n)
             FROM daily d
             JOIN metric m ON m.id = d.metric_id
             JOIN (SELECT metric_id, max(day) AS day, sum(n) AS total FROM daily GROUP BY metric_id) t
               ON t.metric_id = d.metric_id AND t.day = d.day
             GROUP BY m.data_type ORDER BY m.data_type
             """,
-            r => (Type: r.GetString(0), MetricId: r.GetInt64(1), Day: r.GetString(2).ToDay(), Count: r.GetInt64(3), Total: r.GetInt64(4)));
-        return
-        [
-            .. busiest.Select(b => new Cadence(b.Type, b.Count, ReadUsualGap(connection, b.MetricId, b.Day), b.Total)),
-        ];
+            r => new Cadence(r.GetString(0), r.GetInt64(1), r.IsDBNull(2) ? null : r.GetInt64(2), r.GetInt64(3)));
     }
-
-    private static long? ReadUsualGap(SqliteConnection connection, long metricId, DateOnly day) => connection.Query(
-        """
-        SELECT gap FROM (
-            SELECT local_ts - lag(local_ts) OVER (ORDER BY local_ts) AS gap
-            FROM sample WHERE metric_id = $id AND local_ts >= $from AND local_ts < $to)
-        WHERE gap > 0 GROUP BY gap ORDER BY count(*) DESC, gap LIMIT 1
-        """,
-        r => (long?)r.GetInt64(0),
-        ("$id", metricId),
-        ("$from", day.ToSeconds()),
-        ("$to", day.AddDays(1).ToSeconds())).SingleOrDefault();
 
     private static int ChooseBucket(Metric metric, TimeSpan span, int maxPoints)
     {

@@ -4,6 +4,12 @@
     "net10.0": {
       "healthdatacollector.core": {
         "type": "Project"
+      },
+      "healthdatacollector.http": {
+        "type": "Project",
+        "dependencies": {
+          "HealthDataCollector.Core": "[1.0.0, )"
+        }
       }
     }
   }

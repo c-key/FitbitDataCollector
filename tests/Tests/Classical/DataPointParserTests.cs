@@ -119,7 +119,7 @@ public class DataPointParserTests
     [Fact]
     public void Sleep_record_is_read_back_with_stages()
     {
-        var stored = new StoredRecord(null, new DateTime(2026, 6, 15, 23, 0, 0), new DateTime(2026, 6, 16, 7, 0, 0), """
+        var stored = new StoredRecord(null, new DateTime(2026, 6, 15, 23, 0, 0), new DateTime(2026, 6, 16, 7, 0, 0), 120, """
             {"sleep":{"metadata":{"nap":true},"summary":{"minutesAsleep":"430"},"stages":[
              {"type":"REM","startTime":"2026-06-15T21:00:00Z","startUtcOffset":"7200s","endTime":"2026-06-15T21:30:00Z","endUtcOffset":"7200s"}]}}
             """, HasTrack: false);
@@ -176,7 +176,7 @@ public class DataPointParserTests
         GoogleDataTypeCatalog.All.Select(t => t.ToDomain()).Where(t => t.IsBeta).Select(t => t.Id).Order());
 
     private static StoredRecord Stored(string json) =>
-        new(null, new DateTime(2026, 6, 15, 18, 0, 0), new DateTime(2026, 6, 15, 19, 0, 0), json, HasTrack: false);
+        new(null, new DateTime(2026, 6, 15, 18, 0, 0), new DateTime(2026, 6, 15, 19, 0, 0), 120, json, HasTrack: false);
 
     private static DataPoint? Parse(string typeId, string json) =>
         DataPointParser.Parse(GoogleDataTypeCatalog.All.Single(t => t.Id == typeId), JsonDocument.Parse(json).RootElement);

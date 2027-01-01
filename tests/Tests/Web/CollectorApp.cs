@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace HealthDataCollector.Tests.Web;
 
-/// <summary>Die ganze Anwendung mit eigenem Datenordner. Nur Google ist nachgestellt.</summary>
+/// <summary>Die ganze Anwendung mit eigenem Datenordner. Nur Google und Garmin sind nachgestellt.</summary>
 internal sealed class CollectorApp(IPAddress localAddress, params (string Key, string Value)[] settings) : WebApplicationFactory<Program>
 {
     public const string Password = "ein-langes-passwort";
@@ -14,6 +14,8 @@ internal sealed class CollectorApp(IPAddress localAddress, params (string Key, s
     private readonly TemporaryDirectory _directory = new();
 
     public StubHttp Google { get; } = new();
+
+    public StubHttp Garmin { get; } = new();
 
     public string DataDirectory => Path.Combine(_directory.Path, "data");
 
@@ -30,6 +32,8 @@ internal sealed class CollectorApp(IPAddress localAddress, params (string Key, s
         builder.UseSetting("Collector:DataDirectory", DataDirectory);
         builder.UseSetting("Logging:LogLevel:Default", "None");
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore", "None");
+        // Ohne Tage zum Abrufen nimmt ein Lauf im Hintergrund den Tests keine vorbereiteten Antworten weg.
+        builder.UseSetting("Collector:HistoryStart", "2100-01-01");
         builder.UseSetting("Google:ClientId", "client");
         builder.UseSetting("Google:ClientSecret", "secret");
         foreach (var (key, value) in settings)
@@ -40,6 +44,7 @@ internal sealed class CollectorApp(IPAddress localAddress, params (string Key, s
         builder.ConfigureServices(services =>
         {
             services.AddHttpClient("google").ConfigurePrimaryHttpMessageHandler(() => Google);
+            services.AddHttpClient("garmin").ConfigurePrimaryHttpMessageHandler(() => Garmin);
             services.AddSingleton<IStartupFilter>(new LocalAddressFilter(localAddress));
         });
     }
