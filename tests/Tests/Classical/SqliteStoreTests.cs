@@ -72,6 +72,27 @@ public sealed class SqliteStoreTests : IDisposable
         Assert.Equal(new(start, 60.5, 60, 61), series.Points[0]);
     }
 
+    [Fact]
+    public void New_metric_starts_the_fetch_of_its_type_again_and_keeps_the_values()
+    {
+        _archive.ReplaceDays(Steps, [At(Steps, 8, 0, 100)]);
+        _archive.SaveProgress("steps", new SyncProgress(Day.AddDays(-30), Day));
+        _archive.SaveProgress("heart-rate", new SyncProgress(Day.AddDays(-30), Day));
+        var extended = Steps with { Metrics = [.. Steps.Metrics, new Metric("distance", "Distanz", "km", Aggregation.Sum)] };
+
+        using (var database = new HealthDatabase(Path.Combine(_directory.Path, "test.db"), [Heart, extended, Exercise]))
+        {
+            var archive = new SqliteHealthArchive(database);
+            Assert.Null(archive.GetProgress("steps"));
+            Assert.NotNull(archive.GetProgress("heart-rate"));
+            archive.SaveProgress("steps", new SyncProgress(Day, Day));
+        }
+
+        using var reopened = new HealthDatabase(Path.Combine(_directory.Path, "test.db"), [Heart, extended, Exercise]);
+        Assert.NotNull(new SqliteHealthArchive(reopened).GetProgress("steps"));
+        Assert.Equal([100], DailyValues("steps"));
+    }
+
     [Theory]
     [InlineData(300)]
     [InlineData(3600)]

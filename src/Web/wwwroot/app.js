@@ -7,6 +7,7 @@ const byId = id => document.getElementById(id);
 const DEFAULT_METRICS = ['steps', 'heart_rate', 'resting_heart_rate', 'sleep_asleep', 'hrv_daily', 'weight'];
 const MIN_SPAN = 300;
 const MAX_SPAN = 20 * 365 * DAY;
+const START_TIMEOUT = 15_000;
 
 const ERRORS = {
   config: 'Google ist nicht eingerichtet. Trage Google:ClientId und Google:ClientSecret ein, siehe README.',
@@ -22,6 +23,12 @@ const OUTCOMES = {
   AlreadyRunning: 'Abruf läuft schon',
   NotAuthorized: 'Nicht verbunden',
   Failed: 'Abruf abgebrochen, siehe Protokoll',
+};
+
+const PHASES = {
+  Recent: 'Neueste Tage werden abgerufen',
+  History: 'Ältere Tage werden nachgeladen',
+  Tracks: 'GPS-Strecken werden abgerufen',
 };
 
 const SOURCES = {
@@ -47,6 +54,8 @@ const state = {
   types: [],
   cadences: new Map(),
   lastRun: null,
+  phase: null,
+  startingUntil: 0,
   load: 0,
 };
 
@@ -73,6 +82,21 @@ const guarded = action => async (...args) => {
 function showMessage(text) {
   byId('message').textContent = text ?? '';
   byId('message').hidden = !text;
+}
+
+/** Sperrt den Knopf und zeigt eine Ladeanzeige, bis die Aktion fertig ist. */
+async function withBusy(button, text, action) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.classList.add('busy');
+  button.textContent = text;
+  try {
+    return await action();
+  } finally {
+    button.disabled = false;
+    button.classList.remove('busy');
+    button.textContent = label;
+  }
 }
 
 const betaBadge = () => element('span', {
@@ -160,7 +184,7 @@ function renderMetricPicker() {
       }),
       ` ${metric.label} `,
       ...(metric.beta ? [betaBadge(), ' '] : []),
-      element('small', { textContent: `zuletzt ${number(metric.lastDayValue)} ${metric.unit}` }))))));
+      element('small', { textContent: `zuletzt ${number(metric.lastDayValue)} ${metric.unit}, seit ${day(metric.firstDay)}` }))))));
 }
 
 function saveSelection() {
@@ -278,7 +302,11 @@ async function refreshStatus() {
   byId('enter-key').hidden = !needsLogin || source !== 'Garmin';
   byId('connect').href = `/auth/login?account=${encodeURIComponent(account)}`;
   byId('disconnect').hidden = demo || !status.connected;
-  byId('sync').disabled = !status.connected || status.currentStep != null;
+  const phase = status.currentStep?.phase ?? null;
+  const finishedRecent = state.phase === 'Recent' && phase !== 'Recent';
+  state.phase = phase;
+  renderProgress(status);
+  byId('sync').disabled = !status.connected || isFetching();
   byId('status').textContent = describeStatus(status, source);
   renderTypes(status.types);
 
@@ -287,11 +315,67 @@ async function refreshStatus() {
   const isNewRun = run !== state.lastRun;
   state.lastRun = run;
   const foundFirstData = state.metrics.length === 0 && status.types.some(t => t.lastSuccess);
-  if (isNewRun || foundFirstData) {
+  if (isNewRun || foundFirstData || finishedRecent) {
     await loadMetrics();
     await loadData();
     await loadCadences();
   }
+}
+
+const isFetching = () => state.phase != null || Date.now() < state.startingUntil;
+
+/** Bis der angeforderte Abruf den ersten Abschnitt meldet, vergehen ein paar Sekunden. */
+function expectRun() {
+  state.startingUntil = Date.now() + START_TIMEOUT;
+  byId('sync').disabled = true;
+  showProgress({ title: 'Abruf startet …' });
+  schedulePoll(1000);
+}
+
+function renderProgress(status) {
+  const step = status.currentStep;
+  if (step || (status.lastRun?.at ?? null) !== state.lastRun) {
+    state.startingUntil = 0;
+  }
+
+  byId('coverage').textContent = describeCoverage(status);
+  if (step) {
+    const days = step.from ? `, ${day(step.from)} bis ${day(step.until)}` : '';
+    const detail = `${step.dataTypeId}${days}. ${describeCoverage(status)}`;
+    showProgress({ title: `${PHASES[step.phase]}: ${step.percent} %`, percent: step.percent, detail });
+  } else if (Date.now() >= state.startingUntil) {
+    byId('progress').hidden = true;
+  }
+}
+
+/** Ohne Anteil zeigt der Balken nur, dass etwas läuft. */
+function showProgress({ title, percent, detail = '' }) {
+  byId('progress').hidden = false;
+  byId('progress-title').textContent = title;
+  byId('progress-detail').textContent = detail;
+  if (percent == null) {
+    byId('progress-bar').removeAttribute('value');
+  } else {
+    byId('progress-bar').value = percent;
+  }
+}
+
+function describeCoverage({ types, historyStart }) {
+  const granted = types.filter(t => t.granted);
+  if (granted.length === 0) {
+    return '';
+  }
+
+  const goal = `Ziel: Daten ab ${day(historyStart)}`;
+  const waiting = granted.filter(t => !t.from).length;
+  if (waiting > 0) {
+    return `${goal}, ${granted.length - waiting} von ${granted.length} Datentypen begonnen.`;
+  }
+
+  const complete = granted.map(t => t.from).sort().at(-1);
+  return complete <= historyStart
+    ? `${goal}, erreicht für alle ${granted.length} Datentypen.`
+    : `${goal}, bisher für alle Datentypen abgerufen ab ${day(complete)}.`;
 }
 
 function describeStatus(status, source) {
@@ -304,7 +388,7 @@ function describeStatus(status, source) {
   }
 
   if (status.currentStep) {
-    return `Abruf läuft: ${status.currentStep}`;
+    return `Abruf läuft, ${status.currentStep.percent} %`;
   }
 
   if (!status.connected || !status.lastRun) {
@@ -317,6 +401,7 @@ function describeStatus(status, source) {
   return `${outcome}, ${when}${errors > 0 ? `, ${errors} Datentypen mit Fehler` : ''}`;
 }
 
+const day = text => new Date(text).toLocaleDateString('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
 const numberOrEmpty = value => value?.toLocaleString('de-DE') ?? '';
 
 function describeCadence({ seconds }) {
@@ -343,7 +428,6 @@ async function loadCadences() {
 
 function renderTypes(types) {
   state.types = types;
-  const day = text => new Date(text).toLocaleDateString('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
   byId('types').replaceChildren(...types.map(type => element('tr', { className: type.granted ? '' : 'inactive' },
     element('td', {}, type.id, ...(type.beta ? [' ', betaBadge()] : [])),
     element('td', { textContent: type.group }),
@@ -360,6 +444,10 @@ async function openAccount(id) {
   state.metrics = [];
   state.cadences = new Map();
   state.lastRun = null;
+  state.phase = null;
+  state.startingUntil = 0;
+  byId('progress').hidden = true;
+  byId('coverage').textContent = '';
   localStorage.setItem('account', id);
   byId('account').value = id;
   byId('database').href = `/database.html?account=${encodeURIComponent(id)}`;
@@ -399,10 +487,11 @@ async function connectWithKey(event) {
   event.preventDefault();
   byId('key-error').textContent = '';
   try {
-    await post(accountPath('garmin-key'), { key: byId('key').value });
+    await withBusy(byId('key-submit'), 'Garmin wird gefragt …', () =>
+      post(accountPath('garmin-key'), { key: byId('key').value }));
     byId('key-dialog').close();
     showMessage(null);
-    await refreshStatus();
+    expectRun();
   } catch (error) {
     byId('key-error').textContent = error.message;
   } finally {
@@ -436,13 +525,19 @@ const changeAccess = send => async event => {
   }
 };
 
+let pollTimer;
+function schedulePoll(delay) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, delay);
+}
+
 async function poll() {
   if (state.account && !document.hidden) {
     // Ein einzelner Aussetzer ist keine Meldung wert, der nächste Versuch kommt gleich.
     await refreshStatus().catch(() => { byId('status').textContent = 'Der Collector antwortet nicht'; });
   }
 
-  setTimeout(poll, 10_000);
+  schedulePoll(isFetching() ? 2000 : 10_000);
 }
 
 async function start() {
@@ -454,10 +549,14 @@ async function start() {
   showMessage(state.app.demo ? 'Demo-Modus: Alle Daten sind erfunden.' : ERRORS[query.get('error')]);
 
   const { accounts } = state.app;
+  const connected = query.has('connected');
   const wanted = [query.get('account'), localStorage.getItem('account')];
   const account = accounts.find(a => wanted.includes(a.id)) ?? accounts[0];
   if (account) {
     await openAccount(account.id);
+    if (connected && !isFetching()) {
+      expectRun();
+    }
   } else {
     byId('sync').disabled = true;
     byId('status').textContent = 'Noch kein Konto angelegt';
@@ -466,7 +565,7 @@ async function start() {
     }
   }
 
-  setTimeout(poll, 3000);
+  schedulePoll(2000);
 }
 
 byId('presets').addEventListener('click', guarded(event => event.target.dataset.days && showPreset(Number(event.target.dataset.days))));
@@ -487,7 +586,21 @@ byId('connect').addEventListener('click', event => {
     event.preventDefault();
     byId('redirect-uri').textContent = `${location.origin}/auth/callback`;
     byId('google-dialog').showModal();
+    return;
   }
+
+  if (event.ctrlKey || event.metaKey || event.shiftKey) {
+    return;
+  }
+
+  // Die Antwort von Google kann dauern. Der Link bleibt bis dahin als beschäftigt sichtbar.
+  event.target.classList.add('busy');
+  event.target.textContent = 'Weiter zu Google …';
+});
+// Nach „Zurück“ zeigt der Browser die Seite so, wie sie beim Verlassen war.
+addEventListener('pageshow', () => {
+  byId('connect').classList.remove('busy');
+  byId('connect').textContent = 'Mit Google verbinden';
 });
 byId('enter-key').addEventListener('click', () => {
   byId('key-form').reset();
@@ -511,8 +624,7 @@ byId('export-cancel').addEventListener('click', () => byId('export-dialog').clos
 byId('types-panel').addEventListener('toggle', guarded(loadCadences));
 byId('sync').addEventListener('click', guarded(async () => {
   await post(accountPath('sync'));
-  byId('status').textContent = 'Abruf gestartet';
-  setTimeout(guarded(refreshStatus), 1500);
+  expectRun();
 }));
 byId('disconnect').addEventListener('click', guarded(async () => {
   const texts = SOURCES[currentAccount().source];

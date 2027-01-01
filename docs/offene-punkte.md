@@ -33,7 +33,7 @@ Der Abruf ist eingebaut. Garmin ist erreichbar und lehnt einen erfundenen Schlü
 - Stimmen Feldnamen und Zeiten? Abweichungen zeigt „Stand der Datentypen“.
 - Wie viele Anfragen erlaubt Garmin? Öffentlich steht dazu nichts, und Garmin darf die Grenze jederzeit ändern. Ein [Entwickler hat gemessen](https://github.com/ryanbr/noop/issues/2924), dass 300 Anfragen im Abstand von 0,3 Sekunden ohne Drosselung durchgehen.
 
-Noch nicht dabei: Makronährstoffe, Fitnessalter, BMI und die Strecken der Trainings. Strecken liefert Garmin als FIT-Datei im ZIP. Die zeitliche Abfolge der Schlafphasen gibt die API nicht heraus, nur die Summen.
+Was der Collector bewusst nicht abruft, steht in [messreihen.md](messreihen.md#nicht-abgerufen). Strecken liefert Garmin als FIT-Datei im ZIP. Die zeitliche Abfolge der Schlafphasen gibt die API nicht heraus, nur die Summen.
 
 ## Android-App
 

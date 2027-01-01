@@ -9,11 +9,12 @@ namespace HealthDataCollector.Garmin;
 internal static class GarminParser
 {
     /// <summary>Ein Eintrag je Kalendertag.</summary>
-    public static IEnumerable<DataPoint> Days(GarminDataType type, JsonElement root, string listPath, bool keepJson)
+    public static IEnumerable<DataPoint> Days(
+        GarminDataType type, IEnumerable<JsonElement> entries, Func<JsonElement, DateOnly?> readDay, bool keepJson)
     {
-        foreach (var entry in List(root, listPath))
+        foreach (var entry in entries)
         {
-            if (GarminTime.Day(entry, "calendarDate") is { } day && type.ReadValues(entry) is { Count: > 0 } values)
+            if (readDay(entry) is { } day && type.ReadValues(entry) is { Count: > 0 } values)
             {
                 var start = day.ToDateTime(TimeOnly.MinValue);
                 yield return new DataPoint(start, start, start.AddDays(1), 0, null, values, keepJson ? entry.GetRawText() : null);

@@ -174,6 +174,44 @@ public sealed class SyncServiceTests : IDisposable
         await _tracks.DidNotReceive().FetchTrackAsync("lauf-2", Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task Step_names_phase_type_days_and_share_of_the_phase()
+    {
+        Grant(Steps, Sleep);
+        _archive.GetProgress(Arg.Any<string>()).Returns(new SyncProgress(Today, Today));
+        var steps = new List<SyncStep?>();
+        _source.FetchAsync(Arg.Any<DataType>(), Arg.Any<DayRange>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { steps.Add(_sync.CurrentStep); return []; });
+
+        await _sync.RunAsync(Token);
+
+        // Zwei Typen mit je zwei Abschnitten Historie.
+        Assert.Equal(
+            [
+                new SyncStep(SyncPhase.Recent, "steps", new DayRange(Today, Today.AddDays(1)), 0),
+                new SyncStep(SyncPhase.Recent, "sleep", new DayRange(Today, Today.AddDays(1)), 50),
+                new SyncStep(SyncPhase.History, "steps", new DayRange(Today.AddDays(-60), Today), 0),
+                new SyncStep(SyncPhase.History, "steps", new DayRange(HistoryStart, Today.AddDays(-60)), 25),
+                new SyncStep(SyncPhase.History, "sleep", new DayRange(Today.AddDays(-60), Today), 50),
+                new SyncStep(SyncPhase.History, "sleep", new DayRange(HistoryStart, Today.AddDays(-60)), 75),
+            ],
+            steps);
+    }
+
+    [Fact]
+    public async Task Skipped_days_of_a_rejected_type_count_as_done()
+    {
+        Grant(Steps, Sleep);
+        _archive.GetProgress(Arg.Any<string>()).Returns(new SyncProgress(Today, Today));
+        Fetch(Steps).Returns(_ => _sync.CurrentStep!.Phase == SyncPhase.History ? throw new HealthSourceException("HTTP 500") : []);
+        var percents = new List<int>();
+        Fetch(Sleep).Returns(_ => { percents.Add(_sync.CurrentStep!.Percent); return []; });
+
+        await _sync.RunAsync(Token);
+
+        Assert.Equal([50, 50, 75], percents);
+    }
+
     private void Grant(params DataType[] types) => _source.GetGrantedTypesAsync(Arg.Any<CancellationToken>()).Returns(types);
 
     private Task<IReadOnlyList<DataPoint>> Fetch(DataType type) =>

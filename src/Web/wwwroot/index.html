@@ -30,6 +30,12 @@
   <main>
     <p id="message" class="message" role="alert" hidden></p>
 
+    <section class="panel" id="progress" aria-label="Fortschritt des Abrufs" hidden>
+      <strong id="progress-title"></strong>
+      <progress id="progress-bar" max="100" aria-labelledby="progress-title"></progress>
+      <p class="hint" id="progress-detail"></p>
+    </section>
+
     <nav class="toolbar" aria-label="Zeitraum">
       <div class="group" id="presets">
         <button type="button" data-days="1">Tag</button>
@@ -85,6 +91,7 @@
 
     <details class="panel" id="types-panel">
       <summary>Stand der Datentypen</summary>
+      <p id="coverage"></p>
       <p class="hint">Takt ist der häufigste Abstand zweier Werte am letzten Tag mit Daten. Beta heißt: Die Quelle kann Aufbau und Werte dieses Datentyps noch ändern.</p>
       <div class="scroll">
         <table>
@@ -126,7 +133,7 @@
       <label>API-Schlüssel <input id="key" type="password" maxlength="4000" required autocomplete="off"></label>
       <p id="key-error" class="error" role="alert"></p>
       <div class="group">
-        <button type="submit" class="primary">Verbinden</button>
+        <button type="submit" class="primary" id="key-submit">Verbinden</button>
         <button type="button" id="key-cancel">Abbrechen</button>
       </div>
     </form>

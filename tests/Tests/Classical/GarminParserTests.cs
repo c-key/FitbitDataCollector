@@ -264,6 +264,54 @@ public class GarminParserTests
         Assert.All(GarminDataTypeCatalog.All, type => Assert.Empty(Parse(type.Id, json)));
 
     [Fact]
+    public void Daily_vitals_include_extremes_and_stress_minutes()
+    {
+        var point = Assert.Single(Parse("daily-vitals", """
+            {"data":[{"calendarDate":"2026-07-15","heartRate":{"minValue":48,"maxValue":160,"alertCount":0},
+              "stress":{"maxLevel":97,"restDurationInMillis":27000000,"highStressDurationInMillis":1800000},
+              "pulseOx":{"avgValue":95,"minValue":88},"bodyBattery":{"chargedValue":80}}]}
+            """));
+
+        Assert.Equal((48, 160, 0), (Value(point, "heart_rate_min"), Value(point, "heart_rate_max"), Value(point, "heart_rate_alerts")));
+        Assert.Equal((450, 30), (Value(point, "stress_rest_minutes"), Value(point, "stress_high_minutes")));
+        Assert.Equal((95, 88, 80), (Value(point, "spo2_day"), Value(point, "spo2_day_low"), Value(point, "body_battery_charged")));
+    }
+
+    [Fact]
+    public void Training_has_speed_in_kilometres_per_hour_and_may_cost_body_battery()
+    {
+        var point = Assert.Single(Parse("exercise", """
+            [{"activityId":1,"startTimeGMT":"2026-07-15 16:00:00","startTimeLocal":"2026-07-15 18:00:00",
+              "averageSpeed":2.5,"avgPower":210,"differenceBodyBattery":-12,"activeLengths":0}]
+            """));
+
+        Assert.Equal((9, 210, -12), (Value(point, "exercise_speed"), Value(point, "exercise_power"), Value(point, "exercise_body_battery")));
+        Assert.DoesNotContain(point.Values, v => v.MetricKey == "exercise_swim_lengths");
+    }
+
+    [Fact]
+    public void Oxygen_uptake_prefers_the_precise_value_and_any_sport_names_the_day()
+    {
+        var points = Parse("max-metrics", """
+            [{"generic":{"calendarDate":"2026-07-15","vo2MaxPreciseValue":47.3,"vo2MaxValue":47},"cycling":null},
+             {"generic":null,"cycling":{"calendarDate":"2026-07-16","vo2MaxValue":51}}]
+            """);
+
+        Assert.Equal([new DateOnly(2026, 7, 15), new DateOnly(2026, 7, 16)], points.Select(p => p.Day));
+        Assert.Equal((47.3, 51), (Value(points[0], "vo2_max_daily"), Value(points[1], "vo2_max_cycling")));
+    }
+
+    [Fact]
+    public void Fitness_age_and_nutrition_bring_their_own_day()
+    {
+        var age = Assert.Single(Parse("fitness-age", """[{"fitnessAge":33.5,"lastUpdated":"2026-07-15T06:00:00.0"}]"""));
+        var food = Assert.Single(Parse("nutrition-log", """{"mealDate":"2026-07-15","dailyNutritionContent":{"carbs":210,"protein":95.5,"fat":70}}"""));
+
+        Assert.Equal((Midnight, 33.5), (age.LocalStart, Value(age, "fitness_age")));
+        Assert.Equal((Midnight, 210, 95.5, 70), (food.LocalStart, Value(food, "nutrition_carbs"), Value(food, "nutrition_protein"), Value(food, "nutrition_fat")));
+    }
+
+    [Fact]
     public void Shared_metrics_mean_the_same_for_both_sources()
     {
         var google = GoogleDataTypeCatalog.All.SelectMany(t => t.ToDomain().Metrics).ToDictionary(m => m.Key);

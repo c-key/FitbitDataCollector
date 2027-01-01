@@ -46,6 +46,8 @@ Garmin dokumentiert den Takt nicht. Die Angaben stammen aus Projekten, die diese
 | `oxygen-saturation` | 1 Stunde, Mittelwerte |
 | `daily-…`, `sleep` | ein Wert pro Tag oder Schlaf |
 | `exercise`, `weight` | ein Wert je Training oder Messung |
+| `max-metrics`, `nutrition-log` | ein Wert pro Tag |
+| `fitness-age` | ein Wert pro Woche, so fragt die Anwendung danach |
 
 Verläufe innerhalb eines Tages gibt Garmin erst ab dem 1. Juli 2026 heraus. Ältere Tage haben nur Tageswerte. Schritte kommen bei Garmin nur als Tagessumme, bei Google minutenweise.
 

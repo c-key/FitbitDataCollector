@@ -15,6 +15,22 @@ public enum SyncOutcome
     SourceUnreachable,
 }
 
+public enum SyncPhase
+{
+    /// <summary>Die neuesten Tage aller Datentypen.</summary>
+    Recent,
+
+    /// <summary>Ältere Tage, rückwärts.</summary>
+    History,
+
+    /// <summary>GPS-Strecken der Trainings.</summary>
+    Tracks,
+}
+
+/// <param name="Range">Zeitraum der laufenden Anfrage, null bei GPS-Strecken.</param>
+/// <param name="Percent">Erledigter Anteil der Phase, gemessen an der Zahl der Abschnitte.</param>
+public sealed record SyncStep(SyncPhase Phase, string DataTypeId, DayRange? Range, int Percent);
+
 /// <summary>Anwendungsfall „Daten abrufen“: erst das Neue für alle Datentypen, dann die Historie rückwärts.</summary>
 public sealed class SyncService(
     IHealthSource source,
@@ -27,10 +43,12 @@ public sealed class SyncService(
     private const string ExerciseTypeId = "exercise";
 
     private readonly SemaphoreSlim _running = new(1, 1);
-    private volatile string? _currentStep;
+    private volatile SyncStep? _currentStep;
 
     /// <summary>Was gerade abgerufen wird, null im Leerlauf.</summary>
-    public string? CurrentStep => _currentStep;
+    public SyncStep? CurrentStep => _currentStep;
+
+    public DateOnly HistoryStart => settings.HistoryStart;
 
     public void Dispose() => _running.Dispose();
 
@@ -50,8 +68,8 @@ public sealed class SyncService(
             }
 
             var failed = new HashSet<string>();
-            await ForEachTypeAsync(types, failed, FetchRecentAsync, cancellationToken);
-            await ForEachTypeAsync(types, failed, FetchHistoryAsync, cancellationToken);
+            await FetchPhaseAsync(SyncPhase.Recent, types, failed, PlanRecent, cancellationToken);
+            await FetchPhaseAsync(SyncPhase.History, types, failed, PlanHistory, cancellationToken);
             await FetchTracksAsync(cancellationToken);
             return SyncOutcome.Completed;
         }
@@ -72,17 +90,29 @@ public sealed class SyncService(
     }
 
     /// <summary>Ein Datentyp, den die Quelle ablehnt, hält die übrigen nicht auf.</summary>
-    private async Task ForEachTypeAsync(
+    private async Task FetchPhaseAsync(
+        SyncPhase phase,
         IReadOnlyList<DataType> types,
         HashSet<string> failed,
-        Func<DataType, CancellationToken, Task> fetch,
+        Func<DataType, DateOnly, FetchPlan> plan,
         CancellationToken cancellationToken)
     {
-        foreach (var type in types.Where(t => !failed.Contains(t.Id)))
+        // Der Plan steht vor dem ersten Abruf fest, sonst wäre der Anteil nicht bekannt.
+        var today = Today();
+        var plans = types.Where(t => !failed.Contains(t.Id)).Select(t => plan(t, today)).ToList();
+        var total = plans.Sum(p => p.Chunks.Count);
+        var before = 0;
+        foreach (var (type, saved, chunks) in plans)
         {
             try
             {
-                await fetch(type, cancellationToken);
+                var progress = saved;
+                for (var i = 0; i < chunks.Count; i++)
+                {
+                    _currentStep = new SyncStep(phase, type.Id, chunks[i], (before + i) * 100 / total);
+                    progress = await FetchChunkAsync(type, chunks[i], progress, today, cancellationToken);
+                }
+
                 archive.SaveOutcome(type.Id, time.GetUtcNow(), error: null);
             }
             catch (HealthSourceException exception)
@@ -90,36 +120,28 @@ public sealed class SyncService(
                 failed.Add(type.Id);
                 archive.SaveOutcome(type.Id, time.GetUtcNow(), exception.Message);
             }
+
+            before += chunks.Count;
         }
     }
 
-    private async Task FetchRecentAsync(DataType type, CancellationToken cancellationToken)
+    private FetchPlan PlanRecent(DataType type, DateOnly today)
     {
-        var today = Today();
         var saved = archive.GetProgress(type.Id);
         var range = saved?.RecentRange(today, archive.GetLastDayWithData(type), settings.LateDataDays)
             ?? SyncProgress.FirstRange(today, settings.HistoryStart);
-        var progress = saved ?? SyncProgress.StartingAt(today);
-        foreach (var chunk in range.ChunksAscending(type.ChunkDays))
-        {
-            progress = await FetchChunkAsync(type, chunk, progress, today, cancellationToken);
-        }
+        return new FetchPlan(type, saved ?? SyncProgress.StartingAt(today), [.. range.ChunksAscending(type.ChunkDays)]);
     }
 
-    private async Task FetchHistoryAsync(DataType type, CancellationToken cancellationToken)
+    private FetchPlan PlanHistory(DataType type, DateOnly today)
     {
-        var today = Today();
         var progress = archive.GetProgress(type.Id) ?? SyncProgress.StartingAt(today);
-        foreach (var chunk in progress.HistoryRange(settings.HistoryStart).ChunksDescending(type.ChunkDays))
-        {
-            progress = await FetchChunkAsync(type, chunk, progress, today, cancellationToken);
-        }
+        return new FetchPlan(type, progress, [.. progress.HistoryRange(settings.HistoryStart).ChunksDescending(type.ChunkDays)]);
     }
 
     private async Task<SyncProgress> FetchChunkAsync(
         DataType type, DayRange chunk, SyncProgress progress, DateOnly today, CancellationToken cancellationToken)
     {
-        _currentStep = $"{type.Id} ab {chunk.Start:yyyy-MM-dd}";
         var points = await source.FetchAsync(type, chunk, cancellationToken);
         archive.ReplaceDays(type, points);
 
@@ -136,12 +158,13 @@ public sealed class SyncService(
             return;
         }
 
-        foreach (var exercise in archive.GetExercisesWithoutTrack(TracksPerRun))
+        var exercises = archive.GetExercisesWithoutTrack(TracksPerRun);
+        for (var i = 0; i < exercises.Count; i++)
         {
-            _currentStep = "GPS-Strecken";
+            _currentStep = new SyncStep(SyncPhase.Tracks, ExerciseTypeId, null, i * 100 / exercises.Count);
             try
             {
-                archive.SaveTrack(exercise, await tracks.FetchTrackAsync(exercise, cancellationToken));
+                archive.SaveTrack(exercises[i], await tracks.FetchTrackAsync(exercises[i], cancellationToken));
             }
             catch (HealthSourceException exception)
             {
@@ -152,4 +175,6 @@ public sealed class SyncService(
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    private sealed record FetchPlan(DataType Type, SyncProgress Progress, IReadOnlyList<DayRange> Chunks);
 }

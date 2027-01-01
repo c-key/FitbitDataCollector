@@ -172,6 +172,10 @@ public sealed class HealthDatabase : IDisposable
         }
     }
 
+    /// <summary>
+    /// Kommt zu einem Datentyp eine Messreihe dazu, fehlen ihr die schon abgerufenen Tage.
+    /// Deshalb beginnt der Abruf dieses Datentyps von vorn. Die gespeicherten Werte bleiben stehen, bis neue sie ersetzen.
+    /// </summary>
     private static void SaveCatalog(SqliteConnection connection, IReadOnlyList<DataType> dataTypes)
     {
         using var transaction = connection.BeginTransaction();
@@ -179,6 +183,14 @@ public sealed class HealthDatabase : IDisposable
         {
             foreach (var metric in type.Metrics)
             {
+                connection.Execute(
+                    """
+                    UPDATE sync_state SET from_day = NULL, until_day = NULL
+                    WHERE data_type = $type AND NOT EXISTS (SELECT 1 FROM metric WHERE key = $key AND data_type = $type)
+                    """,
+                    transaction,
+                    ("$type", type.Id),
+                    ("$key", metric.Key));
                 connection.Execute(
                     """
                     INSERT INTO metric (key, data_type, label, unit, aggregation, group_name)

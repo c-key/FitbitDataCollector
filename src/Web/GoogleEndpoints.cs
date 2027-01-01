@@ -104,7 +104,7 @@ internal static partial class GoogleEndpoints
             return Results.Redirect("/?error=token");
         }
 
-        return Results.Redirect($"/?account={account.Id}");
+        return Results.Redirect($"/?account={account.Id}&connected=1");
     }
 
     private static (string Verifier, string AccountId)? ReadState(string? cookie, string? state, IDataProtectionProvider protection)

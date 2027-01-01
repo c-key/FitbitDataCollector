@@ -39,17 +39,24 @@ internal static class GoogleDataTypeCatalog
             Avg("resting_heart_rate", "Ruhepuls", "bpm", "beatsPerMinute")),
         Daily("daily-heart-rate-variability", "dailyHeartRateVariability", Vitals, MeasurementScope,
             Avg("hrv_daily", "HRV pro Tag", "ms", "averageHeartRateVariabilityMilliseconds"),
-            Avg("hrv_deep_sleep", "HRV im Tiefschlaf", "ms", "deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds")),
+            Avg("hrv_deep_sleep", "HRV im Tiefschlaf", "ms", "deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds"),
+            Avg("hrv_nonrem_heart_rate", "Puls im Non-REM-Schlaf", "bpm", "nonRemHeartRateBeatsPerMinute"),
+            Avg("hrv_entropy", "HRV-Entropie", "ohne Einheit", "entropy")),
         Daily("daily-oxygen-saturation", "dailyOxygenSaturation", Vitals, MeasurementScope,
             Avg("spo2_daily", "SpO2 pro Nacht", "%", "averagePercentage"),
-            Avg("spo2_daily_low", "SpO2 untere Grenze", "%", "lowerBoundPercentage")),
+            Avg("spo2_daily_low", "SpO2 untere Grenze", "%", "lowerBoundPercentage"),
+            Avg("spo2_daily_high", "SpO2 obere Grenze", "%", "upperBoundPercentage")),
         Daily("daily-respiratory-rate", "dailyRespiratoryRate", Vitals, MeasurementScope,
             Avg("respiratory_rate", "Atemfrequenz", "1/min", "breathsPerMinute")),
         Daily("daily-sleep-temperature-derivations", "dailySleepTemperatureDerivations", Vitals, MeasurementScope,
             Avg("skin_temperature", "Hauttemperatur im Schlaf", "°C", "nightlyTemperatureCelsius"),
             Metric("skin_temperature_delta", "Abweichung der Hauttemperatur", "°C", Aggregation.Average,
                 v => Number(v, "nightlyTemperatureCelsius") - Number(v, "baselineTemperatureCelsius"))),
-        Daily("daily-heart-rate-zones", "dailyHeartRateZones", Vitals, MeasurementScope),
+        Daily("daily-heart-rate-zones", "dailyHeartRateZones", Vitals, MeasurementScope,
+            ZoneStart("zone_start_light", "Pulszone leicht ab", "LIGHT"),
+            ZoneStart("zone_start_moderate", "Pulszone moderat ab", "MODERATE"),
+            ZoneStart("zone_start_vigorous", "Pulszone intensiv ab", "VIGOROUS"),
+            ZoneStart("zone_start_peak", "Pulszone Spitze ab", "PEAK")),
         Daily("daily-vo2-max", "dailyVo2Max", Exercise, ActivityScope,
             Avg("vo2_max_daily", "VO2max pro Tag", "ml/kg/min", "vo2Max")),
 
@@ -68,16 +75,36 @@ internal static class GoogleDataTypeCatalog
             SleepStage("sleep_deep", "Tiefschlaf", "DEEP"),
             SleepStage("sleep_light", "Leichtschlaf", "LIGHT"),
             SleepStage("sleep_rem", "REM-Schlaf", "REM"),
+            SleepStage("sleep_restless", "Unruhiger Schlaf", "RESTLESS"),
+            Metric("sleep_awakenings", "Wachphasen", "Anzahl", Aggregation.Sum,
+                v => FromList(v, "summary.stagesSummary", "type", "AWAKE", "count")),
+            Sum("sleep_latency", "Einschlafdauer", "min", "summary.minutesToFallAsleep"),
+            Sum("sleep_after_wake", "Im Bett nach dem Aufwachen", "min", "summary.minutesAfterWakeUp"),
         ]) { PageSize = 25 },
         Sample("respiratory-rate-sleep-summary", "respiratoryRateSleepSummary", Sleep, MeasurementScope,
             Avg("respiratory_rate_sleep", "Atemfrequenz im Schlaf", "1/min", "fullSleepStats.breathsPerMinute"),
-            Avg("respiratory_rate_deep", "Atemfrequenz im Tiefschlaf", "1/min", "deepSleepStats.breathsPerMinute")),
+            Avg("respiratory_rate_deep", "Atemfrequenz im Tiefschlaf", "1/min", "deepSleepStats.breathsPerMinute"),
+            Avg("respiratory_rate_light", "Atemfrequenz im Leichtschlaf", "1/min", "lightSleepStats.breathsPerMinute"),
+            Avg("respiratory_rate_rem", "Atemfrequenz im REM-Schlaf", "1/min", "remSleepStats.breathsPerMinute")),
 
         Interval("exercise", "exercise", Exercise, ActivityScope,
             Metric("exercise_minutes", "Trainingsdauer", "min", Aggregation.Sum,
                 v => Seconds(v, "activeDuration") / 60),
             Sum("exercise_calories", "Kalorien im Training", "kcal", "metricsSummary.caloriesKcal"),
-            Sum("exercise_distance", "Trainingsdistanz", "km", "metricsSummary.distanceMillimeters", 1e-6))
+            Sum("exercise_distance", "Trainingsdistanz", "km", "metricsSummary.distanceMillimeters", 1e-6),
+            Avg("exercise_heart_rate", "Puls im Training", "bpm", "metricsSummary.averageHeartRateBeatsPerMinute"),
+            Sum("exercise_zone_minutes", "Aktivzonenminuten im Training", "min", "metricsSummary.activeZoneMinutes"),
+            Sum("exercise_steps", "Schritte im Training", "Schritte", "metricsSummary.steps"),
+            Sum("exercise_elevation_gain", "Höhenmeter im Training", "m", "metricsSummary.elevationGainMillimeters", 1e-3),
+            Avg("exercise_speed", "Geschwindigkeit im Training", "km/h", "metricsSummary.averageSpeedMillimetersPerSecond", 0.0036),
+            Avg("exercise_step_cadence", "Schrittfrequenz im Training", "1/min", "metricsSummary.mobilityMetrics.avgCadenceStepsPerMinute"),
+            Avg("exercise_stride_length", "Schrittlänge im Training", "cm", "metricsSummary.mobilityMetrics.avgStrideLengthMillimeters", 0.1),
+            Avg("exercise_vertical_oscillation", "Vertikale Bewegung im Training", "cm",
+                "metricsSummary.mobilityMetrics.avgVerticalOscillationMillimeters", 0.1),
+            Avg("exercise_vertical_ratio", "Vertikales Verhältnis im Training", "%", "metricsSummary.mobilityMetrics.avgVerticalRatio"),
+            Metric("exercise_ground_contact", "Bodenkontakt im Training", "ms", Aggregation.Average,
+                v => Seconds(v, "metricsSummary.mobilityMetrics.avgGroundContactTimeDuration") * 1000),
+            Sum("exercise_swim_lengths", "Bahnen im Training", "Bahnen", "metricsSummary.totalSwimLengths"))
             with { PageSize = 25 },
         Sample("vo2-max", "vo2Max", Exercise, ActivityScope, Avg("vo2_max", "VO2max", "ml/kg/min", "vo2Max")),
         Sample("run-vo2-max", "runVo2Max", Exercise, ActivityScope, Avg("vo2_max_run", "VO2max beim Laufen", "ml/kg/min", "runVo2Max")),
@@ -93,11 +120,12 @@ internal static class GoogleDataTypeCatalog
             Avg("blood_glucose", "Blutzucker", "mg/dl", "bloodGlucoseMilligramsPerDeciliter")),
 
         Interval("nutrition-log", "nutritionLog", Nutrition, NutritionScope,
+        [
             Sum("nutrition_calories", "Aufgenommene Kalorien", "kcal", "energy.kcal"),
             Sum("nutrition_carbs", "Kohlenhydrate", "g", "totalCarbohydrate.grams"),
             Sum("nutrition_fat", "Fett", "g", "totalFat.grams"),
-            Metric("nutrition_protein", "Eiweiß", "g", Aggregation.Sum,
-                v => FromList(v, "nutrients", "nutrient", "PROTEIN", "quantity.grams"))),
+            .. Nutrients,
+        ]),
         Interval("hydration-log", "hydrationLog", Nutrition, NutritionScope,
             Sum("hydration", "Trinkmenge", "ml", "amountConsumed.milliliters")),
 
@@ -148,13 +176,56 @@ internal static class GoogleDataTypeCatalog
             with { ApiVersion = Beta },
 
         Dense(Sample("heart-rate-variability", "heartRateVariability", Vitals, MeasurementScope,
-            Avg("hrv", "HRV im Verlauf", "ms", "rootMeanSquareOfSuccessiveDifferencesMilliseconds"))),
+            Avg("hrv", "HRV im Verlauf", "ms", "rootMeanSquareOfSuccessiveDifferencesMilliseconds"),
+            Avg("hrv_sdnn", "HRV im Verlauf (SDNN)", "ms", "standardDeviationMilliseconds"))),
         Dense(Sample("oxygen-saturation", "oxygenSaturation", Vitals, MeasurementScope, Avg("spo2", "SpO2 im Verlauf", "%", "percentage"))),
         // Der Aufbau von sensorData ist noch Beta, deshalb bleibt hier das Original-JSON erhalten.
         Sample("skin-temperature-sensors", "skinTemperatureSensors", Vitals, MeasurementScope)
             with { Mode = FetchMode.List, ApiVersion = Beta, ChunkDays = 7 },
         Dense(Sample("heart-rate", "heartRate", Vitals, MeasurementScope, Avg("heart_rate", "Puls", "bpm", "beatsPerMinute")))
             with { ChunkDays = 3 },
+    ];
+
+    private static IEnumerable<GoogleMetric> Nutrients =>
+    [
+        Nutrient("PROTEIN", "nutrition_protein", "Eiweiß", "g"),
+        Nutrient("DIETARY_FIBER", "nutrition_fiber", "Ballaststoffe", "g"),
+        Nutrient("SUGAR", "nutrition_sugar", "Zucker", "g"),
+        Nutrient("SATURATED_FAT", "nutrition_saturated_fat", "Gesättigte Fettsäuren", "g"),
+        Nutrient("UNSATURATED_FAT", "nutrition_unsaturated_fat", "Ungesättigte Fettsäuren", "g"),
+        Nutrient("MONOUNSATURATED_FAT", "nutrition_monounsaturated_fat", "Einfach ungesättigte Fettsäuren", "g"),
+        Nutrient("POLYUNSATURATED_FAT", "nutrition_polyunsaturated_fat", "Mehrfach ungesättigte Fettsäuren", "g"),
+        Nutrient("TRANS_FAT", "nutrition_trans_fat", "Transfette", "g"),
+        Nutrient("CHOLESTEROL", "nutrition_cholesterol", "Cholesterin", "mg"),
+        Nutrient("CAFFEINE", "nutrition_caffeine", "Koffein", "mg"),
+        Nutrient("SODIUM", "nutrition_sodium", "Natrium", "mg"),
+        Nutrient("POTASSIUM", "nutrition_potassium", "Kalium", "mg"),
+        Nutrient("CHLORIDE", "nutrition_chloride", "Chlorid", "mg"),
+        Nutrient("CALCIUM", "nutrition_calcium", "Calcium", "mg"),
+        Nutrient("MAGNESIUM", "nutrition_magnesium", "Magnesium", "mg"),
+        Nutrient("PHOSPHORUS", "nutrition_phosphorus", "Phosphor", "mg"),
+        Nutrient("IRON", "nutrition_iron", "Eisen", "mg"),
+        Nutrient("ZINC", "nutrition_zinc", "Zink", "mg"),
+        Nutrient("COPPER", "nutrition_copper", "Kupfer", "mg"),
+        Nutrient("MANGANESE", "nutrition_manganese", "Mangan", "mg"),
+        Nutrient("CHROMIUM", "nutrition_chromium", "Chrom", "µg"),
+        Nutrient("IODINE", "nutrition_iodine", "Jod", "µg"),
+        Nutrient("MOLYBDENUM", "nutrition_molybdenum", "Molybdän", "µg"),
+        Nutrient("SELENIUM", "nutrition_selenium", "Selen", "µg"),
+        Nutrient("VITAMIN_A", "nutrition_vitamin_a", "Vitamin A", "µg"),
+        Nutrient("THIAMIN", "nutrition_thiamin", "Thiamin (B1)", "mg"),
+        Nutrient("RIBOFLAVIN", "nutrition_riboflavin", "Riboflavin (B2)", "mg"),
+        Nutrient("NIACIN", "nutrition_niacin", "Niacin (B3)", "mg"),
+        Nutrient("PANTOTHENIC_ACID", "nutrition_pantothenic_acid", "Pantothensäure (B5)", "mg"),
+        Nutrient("VITAMIN_B6", "nutrition_vitamin_b6", "Vitamin B6", "mg"),
+        Nutrient("BIOTIN", "nutrition_biotin", "Biotin (B7)", "µg"),
+        Nutrient("FOLATE", "nutrition_folate", "Folat (B9)", "µg"),
+        Nutrient("FOLIC_ACID", "nutrition_folic_acid", "Folsäure", "µg"),
+        Nutrient("VITAMIN_B12", "nutrition_vitamin_b12", "Vitamin B12", "µg"),
+        Nutrient("VITAMIN_C", "nutrition_vitamin_c", "Vitamin C", "mg"),
+        Nutrient("VITAMIN_D", "nutrition_vitamin_d", "Vitamin D", "µg"),
+        Nutrient("VITAMIN_E", "nutrition_vitamin_e", "Vitamin E", "mg"),
+        Nutrient("VITAMIN_K", "nutrition_vitamin_k", "Vitamin K", "µg"),
     ];
 
     public static IReadOnlyList<string> RequiredScopes { get; } =
@@ -198,6 +269,16 @@ internal static class GoogleDataTypeCatalog
 
     private static GoogleMetric SleepStage(string key, string label, string stage) =>
         Metric(key, label, "min", Aggregation.Sum, v => FromList(v, "summary.stagesSummary", "type", stage, "minutes"));
+
+    private static GoogleMetric ZoneStart(string key, string label, string zone) =>
+        Metric(key, label, "bpm", Aggregation.Average, v => FromList(v, "heartRateZones", "heartRateZoneType", zone, "minBeatsPerMinute"));
+
+    /// <summary>Google nennt alle Nährstoffe in Gramm.</summary>
+    private static GoogleMetric Nutrient(string nutrient, string key, string label, string unit)
+    {
+        var factor = unit switch { "mg" => 1e3, "µg" => 1e6, _ => 1 };
+        return Metric(key, label, unit, Aggregation.Sum, v => FromList(v, "nutrients", "nutrient", nutrient, "quantity.grams") * factor);
+    }
 
     private static GoogleMetric ActiveLevel(string key, string label, string level) =>
         Metric(key, label, "min", Aggregation.Sum, v => FromList(v, "activeMinutesByActivityLevel", "activityLevel", level, "activeMinutes"));

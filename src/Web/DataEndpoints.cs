@@ -98,7 +98,10 @@ internal static class DataEndpoints
         {
             Connected = granted.Count > 0,
             LoginExpired = account.Connection.IsExpired,
-            account.CurrentStep,
+            CurrentStep = account.CurrentStep is { } step
+                ? new { Phase = step.Phase.ToString(), step.DataTypeId, From = step.Range?.Start, Until = step.Range?.End.AddDays(-1), step.Percent }
+                : null,
+            account.HistoryStart,
             LastRun = account.LastRun is { } run ? new { run.At, Outcome = run.Outcome?.ToString() ?? "Failed" } : null,
             Types = account.Source.DataTypes.Select(t => new
             {

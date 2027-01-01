@@ -178,6 +178,50 @@ public class DataPointParserTests
     private static StoredRecord Stored(string json) =>
         new(null, new DateTime(2026, 6, 15, 18, 0, 0), new DateTime(2026, 6, 15, 19, 0, 0), 120, json, HasTrack: false);
 
+    [Fact]
+    public void Nutrients_get_the_unit_that_is_usual_for_them()
+    {
+        var point = Parse("nutrition-log", """
+            {"nutritionLog":{"interval":{"startTime":"2026-06-15T10:00:00Z","endTime":"2026-06-15T10:30:00Z"},
+              "nutrients":[{"nutrient":"DIETARY_FIBER","quantity":{"grams":8}},{"nutrient":"CAFFEINE","quantity":{"grams":0.095}},
+                           {"nutrient":"VITAMIN_D","quantity":{"grams":0.00002}}]}}
+            """);
+
+        Assert.Equal(
+            [("nutrition_fiber", 8), ("nutrition_caffeine", 95), ("nutrition_vitamin_d", 20)],
+            point!.Values.Select(v => (v.MetricKey, Math.Round(v.Value, 6))));
+    }
+
+    [Fact]
+    public void Training_has_running_values_in_usual_units()
+    {
+        var point = Parse("exercise", """
+            {"exercise":{"interval":{"startTime":"2026-06-15T10:00:00Z","endTime":"2026-06-15T10:30:00Z"},"activeDuration":"1800s",
+              "metricsSummary":{"averageHeartRateBeatsPerMinute":"145","averageSpeedMillimetersPerSecond":2500,"elevationGainMillimeters":12500,
+                "mobilityMetrics":{"avgGroundContactTimeDuration":"0.245s","avgStrideLengthMillimeters":"950","avgVerticalOscillationMillimeters":"82"}}}}
+            """)!;
+
+        var values = point.Values.ToDictionary(v => v.MetricKey, v => Math.Round(v.Value, 6));
+        Assert.Equal(145, values["exercise_heart_rate"]);
+        Assert.Equal(9, values["exercise_speed"]);
+        Assert.Equal(12.5, values["exercise_elevation_gain"]);
+        Assert.Equal(245, values["exercise_ground_contact"]);
+        Assert.Equal(95, values["exercise_stride_length"]);
+        Assert.Equal(8.2, values["exercise_vertical_oscillation"]);
+    }
+
+    [Fact]
+    public void Heart_rate_zones_of_the_day_name_their_lower_limit()
+    {
+        var point = Parse("daily-heart-rate-zones", """
+            {"dailyHeartRateZones":{"date":{"year":2026,"month":6,"day":15},
+              "heartRateZones":[{"heartRateZoneType":"LIGHT","minBeatsPerMinute":"30","maxBeatsPerMinute":"110"},
+                                {"heartRateZoneType":"PEAK","minBeatsPerMinute":"165","maxBeatsPerMinute":"220"}]}}
+            """)!;
+
+        Assert.Equal([("zone_start_light", 30), ("zone_start_peak", 165)], point.Values.Select(v => (v.MetricKey, v.Value)));
+    }
+
     private static DataPoint? Parse(string typeId, string json) =>
         DataPointParser.Parse(GoogleDataTypeCatalog.All.Single(t => t.Id == typeId), JsonDocument.Parse(json).RootElement);
 }

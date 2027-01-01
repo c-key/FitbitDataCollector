@@ -71,7 +71,7 @@ public class AccountTests
         using var browser = app.CreateBrowser();
         var id = await AddAsync(browser, "Anna");
 
-        Assert.Equal($"/?account={id}", await ConnectAsync(app, browser, id, "person-1"));
+        Assert.Equal($"/?account={id}&connected=1", await ConnectAsync(app, browser, id, "person-1"));
 
         var file = await File.ReadAllBytesAsync(Path.Combine(app.DataDirectory, "accounts", id, "google-token.bin"), Token);
         Assert.DoesNotContain("geheimes-refresh-token", Encoding.Latin1.GetString(file), StringComparison.Ordinal);

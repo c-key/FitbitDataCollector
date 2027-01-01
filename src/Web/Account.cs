@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Threading.Channels;
 using HealthDataCollector.Core.Application;
+using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
 using HealthDataCollector.Sqlite;
 
@@ -19,6 +21,9 @@ internal sealed partial class Account(
     TimeProvider time,
     ILogger<Account> logger) : IDisposable
 {
+    /// <summary>So oft meldet die Konsole den Stand eines laufenden Abrufs.</summary>
+    private static readonly TimeSpan ReportInterval = TimeSpan.FromSeconds(10);
+
     private readonly Channel<bool> _requests =
         Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
 
@@ -60,7 +65,10 @@ internal sealed partial class Account(
 
     public ISourceConnection Connection => connection;
 
-    public string? CurrentStep => sync.CurrentStep;
+    /// <summary>Was gerade abgerufen wird, null im Leerlauf.</summary>
+    public SyncStep? CurrentStep => sync.CurrentStep;
+
+    public DateOnly HistoryStart => sync.HistoryStart;
 
     /// <summary>Outcome ist null, wenn der Lauf mit einem unerwarteten Fehler abbrach.</summary>
     public LastRun? LastRun { get; private set; }
@@ -111,9 +119,16 @@ internal sealed partial class Account(
     {
         try
         {
-            var outcome = await sync.RunAsync(stoppingToken);
+            var outcome = await RunWithReportsAsync(stoppingToken);
             LastRun = new LastRun(time.GetUtcNow(), outcome);
-            LogOutcome(logger, Id, outcome);
+            if (outcome == SyncOutcome.NotAuthorized)
+            {
+                LogNotConnected(logger, Id, Kind);
+            }
+            else
+            {
+                LogOutcome(logger, Id, outcome, DescribeCoverage());
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -126,6 +141,46 @@ internal sealed partial class Account(
             LastRun = new LastRun(time.GetUtcNow(), null);
             LogFailure(logger, Id, exception);
         }
+    }
+
+    private async Task<SyncOutcome> RunWithReportsAsync(CancellationToken stoppingToken)
+    {
+        LogStart(logger, Id, HistoryStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+        // Eigener Task, weil eine Quelle ohne Wartezeit wie die Demo sonst die Meldungen aufhält.
+        var run = Task.Run(() => sync.RunAsync(stoppingToken), stoppingToken);
+        using var finished = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        while (await Task.WhenAny(run, Task.Delay(ReportInterval, time, finished.Token)) != run)
+        {
+            if (sync.CurrentStep is { } step)
+            {
+                LogProgress(logger, Id, Describe(step));
+            }
+        }
+
+        await finished.CancelAsync();
+        return await run;
+    }
+
+    private string Describe(SyncStep step) => step.Phase switch
+    {
+        SyncPhase.Recent => $"neueste Tage {step.Percent} %, {step.DataTypeId} {Days(step.Range)}",
+        SyncPhase.History => $"ältere Tage bis {HistoryStart:yyyy-MM-dd} {step.Percent} %, {step.DataTypeId} {Days(step.Range)}",
+        _ => $"GPS-Strecken {step.Percent} %",
+    };
+
+    private static string Days(DayRange? range) =>
+        range is { } days ? $"{days.Start:yyyy-MM-dd} bis {days.End.AddDays(-1):yyyy-MM-dd}" : "";
+
+    private string DescribeCoverage()
+    {
+        var outcomes = Queries.GetOutcomes();
+        var errors = outcomes.Count(o => o.LastError is not null);
+        var metrics = Queries.GetMetrics();
+        var days = metrics.Count == 0
+            ? "noch keine Daten"
+            : $"Daten von {metrics.Min(m => m.FirstDay):yyyy-MM-dd} bis {metrics.Max(m => m.LastDay):yyyy-MM-dd}";
+        return errors == 0 ? days : $"{days}, {errors} Datentypen mit Fehler";
     }
 
     private async Task WaitForNextRunAsync(CancellationToken stoppingToken)
@@ -143,8 +198,17 @@ internal sealed partial class Account(
     }
 
     // Protokolle nennen nur die zufällige Kennung, nicht den Namen.
-    [LoggerMessage(LogLevel.Information, "Konto {Account}: Abruf beendet ({Outcome})")]
-    private static partial void LogOutcome(ILogger logger, string account, SyncOutcome outcome);
+    [LoggerMessage(LogLevel.Information, "Konto {Account}: Abruf beendet ({Outcome}), {Coverage}")]
+    private static partial void LogOutcome(ILogger logger, string account, SyncOutcome outcome, string coverage);
+
+    [LoggerMessage(LogLevel.Information, "Konto {Account}: Abruf beginnt, Ziel sind Daten ab {HistoryStart}")]
+    private static partial void LogStart(ILogger logger, string account, string historyStart);
+
+    [LoggerMessage(LogLevel.Information, "Konto {Account}: Abruf läuft, {Progress}")]
+    private static partial void LogProgress(ILogger logger, string account, string progress);
+
+    [LoggerMessage(LogLevel.Information, "Konto {Account}: nicht mit {Source} verbunden. Das geht nur im Browser, in der Oberfläche des Collectors")]
+    private static partial void LogNotConnected(ILogger logger, string account, SourceKind source);
 
     [LoggerMessage(LogLevel.Error, "Konto {Account}: Abruf abgebrochen")]
     private static partial void LogFailure(ILogger logger, string account, Exception exception);

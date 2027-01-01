@@ -87,6 +87,22 @@ a { color: var(--accent); }
 .error { color: var(--danger); }
 .hint, .unit, .readout, small, #status { color: var(--muted); }
 .hint { margin: 0; font-size: .9rem; }
+
+progress { display: block; width: 100%; margin: 8px 0; accent-color: var(--accent); }
+.busy { opacity: .8; pointer-events: none; }
+.busy::before {
+  content: "";
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-right: .5em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .busy::before { animation-duration: 4s; } }
 summary { cursor: pointer; }
 
 #metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }

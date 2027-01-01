@@ -49,9 +49,15 @@ Je Datentyp merkt sich `sync_state` den lückenlos abgerufenen Zeitraum.
 3. Der erste Abruf eines Tages liest zusätzlich `LateDataDays` Tage, weil die Quellen Werte nachliefern und Schlafdaten ändern.
 4. Zeichnet ein Gerät einen Datentyp nicht auf (90 Tage ohne Daten), fragt der Abruf nur nach neuen Tagen.
 
+Bekommt ein Datentyp in einer neuen Version weitere Messreihen, fehlen ihnen die schon abgerufenen Tage. `SaveCatalog` setzt dann den Zeitraum dieses Datentyps zurück, und der nächste Lauf lädt ihn einmal neu. Die gespeicherten Werte bleiben stehen, bis neue sie ersetzen.
+
 Ein Tag wird immer als Ganzes ersetzt. Ein abgebrochener Lauf macht beim letzten gespeicherten Stück weiter.
 
 Grenze: Ändert die Quelle Werte, die älter als `LateDataDays` sind, bleibt der alte Wert stehen.
+
+### Fortschritt
+
+`SyncService` plant vor jeder Phase alle Abschnitte. `CurrentStep` nennt Phase, Datentyp, Zeitraum und den Anteil der erledigten Abschnitte. Der Anteil zählt Abschnitte, keine Zeit: Ein Abschnitt Puls dauert länger als einer mit Tageswerten. Die Oberfläche fragt den Stand während eines Abrufs alle 2 Sekunden ab, die Konsole meldet ihn alle 10 Sekunden. Beide nennen keine Messwerte.
 
 ## Ein Datenmodell für alle Quellen
 

@@ -121,6 +121,8 @@ Wer den Rechner verwaltet, auf dem die Anwendung läuft, kann die Datenbanken tr
 
 ## Einstellungen
 
+Wie weit der Abruf zurückreicht, bestimmt `Collector:HistoryStart`. Er holt zuerst die letzten 90 Tage und danach ältere Tage rückwärts. Den Fortschritt zeigen die Oberfläche und die Konsole. Welche Messreihen es gibt, steht in [docs/messreihen.md](docs/messreihen.md).
+
 Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als Argument (`--Collector:HistoryStart=…`) oder in `appsettings.json`.
 
 | Schlüssel | Standard | Bedeutung |
