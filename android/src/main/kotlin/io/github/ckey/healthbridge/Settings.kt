@@ -1,52 +1,43 @@
 package io.github.ckey.healthbridge
 
 import android.content.Context
-import android.content.SharedPreferences
 import java.time.LocalDate
 
-/** Liegt im privaten Speicher der App und ist von Sicherungen ausgenommen. Das Passwort steht hier nicht. */
+/** Merkt sich nur Tage, keine Messwerte. Liegt im privaten Speicher der App und ist von Sicherungen ausgenommen. */
 class Settings(context: Context) {
-    val preferences: SharedPreferences = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
 
-    val address: String get() = text("address")
-    val account: String get() = text("account")
-    val cookie: String? get() = preferences.getString("cookie", null)
+    /** Was in Health Connect vollständig angekommen ist. */
+    val imported: Days? get() = days("imported")
 
-    var status: String
-        get() = text(STATUS)
-        set(value) = edit { putString(STATUS, value) }
+    /** Was vom laufenden oder abgebrochenen Import noch fehlt. */
+    val remaining: Days? get() = days("remaining")
 
-    /** Bis zu diesem Tag ist alles übertragen. */
-    var lastDay: LocalDate?
-        get() = preferences.getString("lastDay", null)?.let(LocalDate::parse)
-        set(value) = edit { putString("lastDay", value?.toString()) }
+    private val planned: Days? get() = days("planned")
 
-    fun saveLogin(address: String, account: String, cookie: String) {
-        val isOther = address != this.address || account != this.account
-        edit {
-            putString("address", address)
-            putString("account", account)
-            putString("cookie", cookie)
-            if (isOther) {
-                remove("lastDay")
-            }
-        }
+    fun start(days: Days) = save("planned" to days, "remaining" to days)
+
+    fun progress(remaining: Days) = save("remaining" to remaining)
+
+    fun finish() {
+        val done = planned ?: return
+        val before = imported
+        val all = if (before == null) done else Days(minOf(before.first, done.first), maxOf(before.end, done.end))
+        save("imported" to all, "planned" to null, "remaining" to null)
     }
 
-    /** Ein Lauf, der die Abmeldung überlebt, darf die Sitzung nicht wiederherstellen. */
-    fun renewCookie(cookie: String) {
-        if (this.cookie != null) {
-            edit { putString("cookie", cookie) }
-        }
+    fun discard() = save("planned" to null, "remaining" to null)
+
+    private fun days(key: String): Days? = preferences.getString(key, null)?.split('/')?.let { (first, end) ->
+        Days(LocalDate.parse(first), LocalDate.parse(end))
     }
 
-    fun removeCookie() = edit { remove("cookie") }
+    private fun save(vararg values: Pair<String, Days?>) {
+        val editor = preferences.edit()
+        for ((key, days) in values) {
+            editor.putString(key, days?.let { "${it.first}/${it.end}" })
+        }
 
-    private fun edit(change: SharedPreferences.Editor.() -> Unit) = preferences.edit().apply(change).apply()
-
-    private fun text(key: String) = preferences.getString(key, null).orEmpty()
-
-    companion object {
-        const val STATUS = "status"
+        editor.apply()
     }
 }

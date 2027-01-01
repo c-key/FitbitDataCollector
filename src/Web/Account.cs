@@ -40,6 +40,24 @@ internal sealed partial class Account(
 
     public DatabaseExport Export { get; } = new(new SqliteHealthExport(database, records), folder.DirectoryPath, folder.Profile.Source.ToString());
 
+    public DatabaseMaintenance Maintenance { get; } = new(database);
+
+    /// <summary>null, wenn das Betriebssystem den freien Platz nicht nennt, zum Beispiel bei Netzwerkpfaden unter Windows.</summary>
+    public long? FreeDiskBytes
+    {
+        get
+        {
+            try
+            {
+                return new DriveInfo(Path.GetFullPath(folder.DirectoryPath)).AvailableFreeSpace;
+            }
+            catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
     public ISourceConnection Connection => connection;
 
     public string? CurrentStep => sync.CurrentStep;

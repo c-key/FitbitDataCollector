@@ -26,6 +26,9 @@ public class AccessControlTests
     [InlineData("GET", "/api/accounts/x/export.csv?metric=steps&from=2026-01-01&to=2026-02-01")]
     [InlineData("POST", "/api/accounts/x/disconnect")]
     [InlineData("POST", "/api/accounts/x/database")]
+    [InlineData("GET", "/api/accounts/x/storage")]
+    [InlineData("POST", "/api/accounts/x/storage/check")]
+    [InlineData("POST", "/api/accounts/x/storage/compact")]
     [InlineData("GET", "/auth/login?account=x")]
     public async Task With_password_everything_needs_a_login(string method, string path)
     {

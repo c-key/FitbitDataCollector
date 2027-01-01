@@ -28,10 +28,10 @@ Stand: 1. Januar 2027
 
 ## Garmin
 
-Der Abruf ist eingebaut, aber nur gegen nachgestellte Antworten getestet. Zu prüfen mit einem echten Schlüssel:
+Der Abruf ist eingebaut. Garmin ist erreichbar und lehnt einen erfundenen Schlüssel mit einer verständlichen Meldung ab, der Ablauf der Anmeldung folgt dem [offiziellen Python-Client](https://github.com/garmin/connect-personal-api-python). Zu prüfen mit einem echten Schlüssel:
 
 - Stimmen Feldnamen und Zeiten? Abweichungen zeigt „Stand der Datentypen“.
-- Wie viele Anfragen erlaubt Garmin? Öffentlich steht dazu nichts. Ein [Entwickler hat gemessen](https://github.com/ryanbr/noop/issues/2924), dass 300 Anfragen im Abstand von 0,3 Sekunden ohne Drosselung durchgehen.
+- Wie viele Anfragen erlaubt Garmin? Öffentlich steht dazu nichts, und Garmin darf die Grenze jederzeit ändern. Ein [Entwickler hat gemessen](https://github.com/ryanbr/noop/issues/2924), dass 300 Anfragen im Abstand von 0,3 Sekunden ohne Drosselung durchgehen.
 
 Noch nicht dabei: Makronährstoffe, Fitnessalter, BMI und die Strecken der Trainings. Strecken liefert Garmin als FIT-Datei im ZIP. Die zeitliche Abfolge der Schlafphasen gibt die API nicht heraus, nur die Summen.
 
@@ -39,10 +39,15 @@ Noch nicht dabei: Makronährstoffe, Fitnessalter, BMI und die Strecken der Train
 
 Die App steht in [android](../android/README.md). Zu prüfen auf einem echten Handy:
 
-- Anmeldung, Freigabe in Health Connect und der tägliche Lauf im Hintergrund.
-- Wie weit zurück Health Connect Daten annimmt. Der erste Lauf überträgt 30 Tage.
+- Auswahl der Datei, Freigabe in Health Connect und ein Import über mehrere Jahre.
+- Ob Health Connect alte Daten annimmt. Eine Altersgrenze für das Schreiben steht nicht in der Dokumentation.
+- Wie lange der Import dauert.
 - Ob die Android-Sicherung Health Connect einschließt.
 - Fester Signaturschlüssel, damit Updates ohne Deinstallation gehen. Den Schlüssel müsstest du selbst anlegen und als GitHub-Secret hinterlegen.
+
+## Später ersetzen
+
+- SharpZipLib schreibt das verschlüsselte ZIP, weil .NET 10 das nicht kann. Sobald eine LTS-Version von .NET es kann, entfällt das Paket.
 
 ## Nach V1: iOS
 

@@ -134,3 +134,8 @@ dialog::backdrop { background: #0007; }
 .login form { display: grid; gap: 12px; min-width: 300px; }
 
 dialog pre, dialog code { overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
+
+#facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 8px 0 0; }
+#facts dt { color: var(--muted); }
+#facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+#hints { padding-left: 20px; }

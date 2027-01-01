@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adresse und Anmeldung wandern weder in die Cloud-Sicherung noch auf ein neues Gerät. -->
+<!-- Import und Stand wandern weder in die Cloud-Sicherung noch auf ein neues Gerät. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

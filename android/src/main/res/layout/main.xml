@@ -13,30 +13,8 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:labelFor="@id/address"
-            android:text="@string/address" />
-
-        <EditText
-            android:id="@+id/address"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:autofillHints=""
-            android:inputType="textUri"
-            android:minHeight="48dp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@id/account"
-            android:text="@string/account" />
-
-        <EditText
-            android:id="@+id/account"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:autofillHints="username"
-            android:inputType="text"
-            android:minHeight="48dp" />
+            android:paddingBottom="16dp"
+            android:text="@string/introduction" />
 
         <TextView
             android:layout_width="match_parent"
@@ -48,21 +26,29 @@
             android:id="@+id/password"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:autofillHints="password"
+            android:importantForAutofill="no"
             android:inputType="textPassword"
             android:minHeight="48dp" />
 
-        <Button
-            android:id="@+id/transfer"
+        <CheckBox
+            android:id="@+id/everything"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/transfer" />
+            android:minHeight="48dp"
+            android:text="@string/everything" />
 
         <Button
-            android:id="@+id/log_out"
+            android:id="@+id/choose"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/log_out" />
+            android:text="@string/choose" />
+
+        <Button
+            android:id="@+id/resume"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/resume"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/status"

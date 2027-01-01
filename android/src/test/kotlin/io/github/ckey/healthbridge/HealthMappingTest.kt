@@ -18,20 +18,26 @@ class HealthMappingTest {
     private val run = Run(Instant.parse("2026-12-01T12:00:00Z"), ZoneId.of("Europe/Berlin"), "Garmin")
 
     @Test
-    fun `minute values become one record per minute and zeros are left out`() {
-        val records = steps("2026-07-01T08:00:00+02:00" to 20.0, "2026-07-01T08:01:00+02:00" to 0.0, "2026-07-01T08:02:00+02:00" to 30.0)
+    fun `minute values become quarters of an hour and zeros are left out`() {
+        val records = steps(
+            "2026-07-01T08:00:00+02:00" to 20.0,
+            "2026-07-01T08:14:00+02:00" to 30.0,
+            "2026-07-01T08:15:00+02:00" to 0.0,
+            "2026-07-01T08:45:00+02:00" to 7.0,
+        )
 
-        assertEquals(listOf(20L, 30L), records.map { it.count })
+        assertEquals(listOf(50L, 7L), records.map { it.count })
         assertEquals(Instant.parse("2026-07-01T06:00:00Z"), records[0].startTime)
-        assertEquals(Instant.parse("2026-07-01T06:01:00Z"), records[0].endTime)
+        assertEquals(Instant.parse("2026-07-01T06:15:00Z"), records[0].endTime)
         assertEquals(ZoneOffset.ofHours(2), records[0].startZoneOffset)
     }
 
     @Test
-    fun `values closer than a minute do not overlap`() {
-        val records = steps("2026-07-01T08:00:00+02:00" to 5.0, "2026-07-01T08:00:15+02:00" to 6.0)
+    fun `the current quarter ends now`() {
+        val record = steps("2026-12-01T12:50:00+01:00" to 5.0, "2026-12-01T12:59:00+01:00" to 6.0).single()
 
-        assertEquals(records[1].startTime, records[0].endTime)
+        assertEquals(Instant.parse("2026-12-01T11:45:00Z"), record.startTime)
+        assertEquals(run.now, record.endTime)
     }
 
     @Test

@@ -62,6 +62,7 @@ app.MapLogin();
 app.MapGoogle();
 app.MapGarmin();
 app.MapData();
+app.MapDatabase();
 
 await app.RunAsync();
 

@@ -13,7 +13,7 @@ flowchart LR
     Sqlite[Sqlite: Schreiben, Lesen] --> Core
     Web -. verdrahtet .-> Google
     Web -. verdrahtet .-> Garmin
-    Android[Android-App] --> Web
+    Web -- exportierte Datei --> Android[Android-App]
     Android --> HC[Health Connect]
     Web -. verdrahtet .-> Sqlite
 ```
@@ -26,7 +26,7 @@ flowchart LR
 | `src/Http` | Anfragen mit Token, Wiederholung, Lesen von JSON | Core |
 | `src/Sqlite` | Schema, Schreibseite, Leseseite | Core |
 | `src/Web` | HTTP, Konten, Zeitplan, Oberfläche | alle |
-| `android` | Schreibt Daten eines Kontos in Health Connect, eigenes Gradle-Projekt | nur die HTTP-API |
+| `android` | Schreibt eine exportierte Datenbank in Health Connect, eigenes Gradle-Projekt | nur die Datei |
 
 `tests/Tests/Architecture` prüft diese Regeln bei jedem Testlauf.
 
@@ -117,6 +117,20 @@ Gemessen mit einem Jahr Puls im Sekundentakt (31,5 Mio. erfundene Werte). Vergli
 
 Blöcke sind kleiner und schneller. Sie kosten Lesbarkeit: `v_sample` könnte die Werte nicht mehr zeigen, SQL-Werkzeuge sähen nur Binärdaten. Diagramme ab einem Tag ändern sich kaum, weil sie `five_minutes` und `daily` lesen. Die Anwendung bleibt deshalb vorerst bei Zeilen.
 
+### Wartung
+
+Es gibt keinen Wartungsjob, weil er nichts beschleunigt. Gemessen mit einem Jahr erfundener Daten:
+
+| | vorher | nach `VACUUM` |
+|---|---|---|
+| Dateigröße | 159 MB | 139 MB |
+| Abfragezeiten | | unverändert |
+| Dauer | | 3,2 s |
+
+Die Tabellen sind schon nach Messreihe und Zeit sortiert (`WITHOUT ROWID`), und `daily` entsteht beim Schreiben. Monatswerte fasst eine Abfrage aus 30 Tageswerten zusammen, eine eigene Tabelle spart nichts Messbares. `PRAGMA optimize` hatte keine Wirkung.
+
+Die Seite „Datenbank“ empfiehlt das Aufräumen erst, wenn es mindestens 20 % und 20 MB freigibt. Den Gewinn misst sie mit `VACUUM INTO` in eine temporäre Kopie. Schneller ginge es mit `dbstat`, aber das fehlt in der mitgelieferten SQLite-Bibliothek.
+
 ### Eine Datei je Jahr
 
 Bringt nichts. Ein Tag aus einer Datei mit 60 Tagen braucht 17,6 ms, aus einer Datei mit 365 Tagen 17,4 ms, weil der Index den Tag direkt findet. Mehrere Dateien machten Diagramme über den Jahreswechsel, Sicherung und Schemaänderungen aufwendiger.
@@ -135,7 +149,7 @@ Gespeichert ist die Ortszeit in Sekunden plus Abstand zu UTC. „Schlaf am Diens
 | Mitbenutzer sehen fremde Daten | Eigener Zugang je Konto, geprüft an einer Stelle und mit Tests für jeden Endpunkt |
 | Passwort raten | Höchstens 10 Versuche in 5 Minuten, für alle zusammen |
 | Fremde Webseite im selben Browser | `AllowedHosts` gegen DNS-Rebinding, Prüfung der Herkunft bei Änderungen, `SameSite`-Cookies, strenge Content Security Policy |
-| Gestohlenes Handy | Die Android-App speichert nur die Sitzung eines Kontos, kein Passwort. Ein neues Passwort beendet sie |
+| Gestohlenes Handy | Die Android-App hat keine Zugangsdaten und kein Recht auf Internetzugriff. Das Passwort der Datei speichert sie nicht. Die exportierte Datei liegt im Download-Ordner, bis du sie löschst, deshalb besser mit Passwort exportieren |
 | Gestohlener Anmeldecode | PKCE und ein an den Browser gebundener `state` |
 | Kopierter Datenordner | Tokens sind verschlüsselt, unter Windows gebunden an das Benutzerkonto (DPAPI). Im Container liegt der Schlüssel in einem eigenen Volume |
 | Andere Benutzer am Rechner | Dateirechte nur für das eigene Konto |
@@ -150,7 +164,7 @@ Nicht abgedeckt: Schadsoftware unter deinem eigenen Benutzerkonto und ein gestoh
 - `London`: Ports als Mocks (NSubstitute), geprüft wird das Zusammenspiel. Für Reihenfolge und Fehlerbehandlung im Abruf.
 - `Architecture`: erlaubte Abhängigkeiten.
 - `Web`: die ganze Anwendung über HTTP, nur Google und Garmin sind nachgestellt.
-- `android/src/test`: Übersetzung in Einträge für Health Connect und Lesen der API-Antworten.
+- `android/src/test`: Lesen der Datei, Übersetzung in Einträge für Health Connect und Ablauf des Imports.
 
 Mocks gibt es nur für die eigenen Ports, nicht für SQLite oder `HttpClient`.
 

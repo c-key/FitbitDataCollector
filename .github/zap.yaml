@@ -21,6 +21,7 @@ jobs:
       - { url: 'http://localhost:5080/api/accounts/demo-1/status', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/metrics', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/cadences', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/storage', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/series?metric=steps&from=1767225600&to=1767830400&points=100', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/sleep?from=1767225600&to=1767830400', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/exercises?from=1767225600&to=1767830400', responseCode: 200 }

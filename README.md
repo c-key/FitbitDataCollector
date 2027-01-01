@@ -6,13 +6,14 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 - Ein Abruf holt nur, was in der Datenbank fehlt
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
-- [Android-App](android/README.md), die die Daten in Health Connect schreibt
+- Seite mit dem Zustand der Datenbank und Hinweisen zur Pflege
+- [Android-App](android/README.md), die eine exportierte Datenbank in Health Connect schreibt
 - Läuft unter Windows und als Container
 
 Fitbit hat seine eigene Web API abgeschaltet, deshalb nutzt das Projekt den Nachfolger von Google.
 Das Projekt ist kein Produkt von Google, Fitbit oder Garmin und kein Medizinprodukt.
 
-**Stand:** Gegen die echten APIs von Google und Garmin ist es noch nicht getestet, nur gegen nachgestellte Antworten und im Demo-Modus. Die Android-App ist noch auf keinem Gerät gelaufen.
+**Stand:** Ein Abruf mit einem echten Konto bei Google oder Garmin ist noch nicht bestätigt, getestet ist gegen nachgestellte Antworten und im Demo-Modus. Die Android-App ist noch auf keinem Gerät gelaufen.
 Siehe [offene Punkte](docs/offene-punkte.md).
 
 ## Ausprobieren ohne Konto
@@ -48,7 +49,9 @@ Garmin braucht kein Cloud-Projekt. Jede Person legt unter <https://connect.garmi
 
 In der Oberfläche ein Konto mit der Quelle „Garmin Connect“ anlegen, auf „Mit Garmin verbinden“ klicken und den Schlüssel einfügen. Nach Ablauf trägst du dort einen neuen ein.
 
-Garmin erlaubt die API nur für die eigenen Daten und nicht gewerblich. Gib den Schlüssel nicht weiter.
+Garmin erlaubt den Schlüssel nur für die eigene Nutzung in einer Anwendung, die du selbst betreibst. Du darfst ihn niemandem geben, auch nicht in der Familie. Trage im Collector deshalb nur deinen eigenen ein. Andere Personen mit Garmin brauchen einen eigenen Collector.
+
+Scheitert die Anmeldung, nennt die Meldung den Schritt und den Grund, zum Beispiel „Kennung abfragen: HTTP 503“. Dasselbe steht im Konsolenfenster des Collectors, ohne Schlüssel und ohne Gesundheitsdaten.
 
 Ein Konto hat genau eine Quelle. Wer Fitbit und Garmin nutzt, legt zwei Konten an, sonst zählten Schritte doppelt.
 
@@ -103,7 +106,7 @@ Der Port ist nur auf dem Docker-Rechner selbst offen. Läuft der Container auf e
 - **SSH-Tunnel:** Auf dem PC `ssh -L 5080:localhost:5080 <benutzer>@<nas>` starten und <http://localhost:5080> öffnen. SSH verschlüsselt die Verbindung, bei Google bleibt alles wie eingerichtet. Der Tunnel muss bei jeder Nutzung laufen, am Handy ist das umständlich.
 - **Reverse Proxy mit HTTPS und eigener Domain:** Das NAS bekommt einen Namen mit Zertifikat, zum Beispiel `health.example.net`, und jedes Gerät öffnet die Adresse direkt. In `compose.yaml` `AllowedHosts: health.example.net` und `ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"` setzen und `https://health.example.net/auth/callback` bei Google als Redirect-URI eintragen. Der Name muss nur im Heimnetz oder VPN erreichbar sein, nicht aus dem Internet.
 
-Ein NAS ist nicht nötig. Es lohnt sich, wenn der Abruf ohne eingeschalteten PC laufen soll oder andere Geräte wie das Handy zugreifen.
+Ein NAS ist nicht nötig. Es lohnt sich, wenn der Abruf ohne eingeschalteten PC laufen soll oder du die Diagramme auf anderen Geräten ansehen willst. Die Android-App braucht es nicht.
 
 Den Port nicht ohne HTTPS ins Netz öffnen, sonst gehen Passwort und Gesundheitsdaten unverschlüsselt über die Leitung.
 
@@ -146,6 +149,10 @@ SELECT day, value FROM v_daily WHERE metric = 'resting_heart_rate' ORDER BY day;
 ```
 
 Lesen geht auch, während die Anwendung läuft.
+
+**Export:** Der Knopf „Export“ lädt alle Daten eines Kontos als eine Datei herunter. Mit Passwort entsteht ein mit AES-256 verschlüsseltes ZIP, ohne Passwort eine lesbare SQLite-Datei.
+
+**Zustand:** Der Link „Datenbank“ zeigt Dateigröße, Wachstum, Zeitraum und Anzahl der Werte je Messreihe. „Prüfen“ sucht nach Schäden und misst, wie viel Platz das Aufräumen freigibt. „Aufräumen“ führt `VACUUM` aus. Nötig ist das selten, [Messwerte](docs/architektur.md#wartung) stehen in der Architektur.
 
 ## Datenschutz
 

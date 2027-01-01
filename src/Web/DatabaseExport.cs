@@ -53,6 +53,24 @@ internal sealed class DatabaseExport(SqliteHealthExport export, string folder, s
         }
     }
 
+    /// <summary>Gibt einen freien Pfad im Kontoordner und löscht die Datei danach.</summary>
+    public T WithTemporaryFile<T>(Func<string, T> action)
+    {
+        lock (_lock)
+        {
+            DeleteLeftovers();
+            var path = NewPath();
+            try
+            {
+                return action(path);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
     private static void Encrypt(string database, string archive, string password)
     {
         using var zip = new ZipOutputStream(File.Create(archive)) { Password = password };

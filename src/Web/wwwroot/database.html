@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Datenbank · Health Data Collector</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="database.js"></script>
+</head>
+<body>
+  <header>
+    <h1 id="title">Datenbank</h1>
+    <span class="spacer"></span>
+    <a id="back" class="button" href="/">Zu den Diagrammen</a>
+  </header>
+
+  <main>
+    <p id="message" class="message" role="alert" hidden></p>
+
+    <section class="panel">
+      <h2>Überblick</h2>
+      <dl id="facts"></dl>
+    </section>
+
+    <section class="panel">
+      <h2>Pflege</h2>
+      <ul id="hints"></ul>
+      <p>„Prüfen“ sucht nach Schäden und misst, wie viel Platz das Aufräumen freigibt. „Aufräumen“ schreibt die Datei ohne Lücken neu (VACUUM). Die Daten bleiben gleich, die Diagramme werden dadurch nicht schneller.</p>
+      <div class="group">
+        <button id="check" type="button" disabled>Prüfen</button>
+        <button id="compact" type="button" disabled>Aufräumen</button>
+      </div>
+      <p id="result" role="status"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Messreihen</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Messreihe</th><th>Gruppe</th><th>Seit</th><th>Bis</th><th class="number">Tage mit Daten</th><th class="number">Werte</th><th class="number">Anteil</th></tr></thead>
+          <tbody id="metrics-table"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

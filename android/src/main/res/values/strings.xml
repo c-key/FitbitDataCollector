@@ -1,25 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Health Bridge</string>
-    <string name="privacy">Diese App holt die Daten eines Kontos aus deinem HealthDataCollector und schreibt sie in Health Connect auf diesem Gerät. Sie spricht nur mit der eingetragenen Adresse und liest nichts aus Health Connect. Andere Apps sehen die Daten erst, wenn du es ihnen in Health Connect erlaubst. Was sie damit tun, kann diese App nicht steuern.</string>
-    <string name="address">Adresse, z. B. https://health.example.net</string>
-    <string name="account">Name des Kontos</string>
-    <string name="password">Passwort des Kontos (wird nicht gespeichert)</string>
-    <string name="transfer">Übertragen</string>
-    <string name="log_out">Abmelden</string>
-    <string name="running">Übertragung läuft …</string>
-    <string name="waiting">Übertragung wartet auf eine Netzverbindung …</string>
-    <string name="done">Zuletzt übertragen: %1$s, %2$d Einträge. Läuft danach einmal am Tag von selbst.</string>
-    <string name="logged_out">Abgemeldet. Die übertragenen Daten bleiben in Health Connect und lassen sich dort löschen.</string>
-    <string name="error_address">Die Adresse muss mit https:// beginnen.</string>
-    <string name="error_password">Zum Anmelden fehlt das Passwort.</string>
-    <string name="error_login">Name oder Passwort stimmt nicht.</string>
-    <string name="error_attempts">Zu viele Anmeldeversuche. Bitte fünf Minuten warten.</string>
-    <string name="error_expired">Die Anmeldung ist abgelaufen. Bitte das Passwort erneut eingeben.</string>
-    <string name="error_account">Der Collector zeigt kein Konto mit diesem Namen.</string>
-    <string name="error_connection">Der Collector ist nicht erreichbar (%1$s).</string>
-    <string name="error_response">Der Collector antwortet mit Fehler %1$d.</string>
+    <string name="introduction">Lade im Collector über „Export“ eine Datei herunter, kopiere sie auf dieses Handy und wähle sie hier aus.</string>
+    <string name="privacy">Diese App schreibt die Daten aus der Datei in Health Connect auf diesem Gerät. Sie hat keinen Zugriff auf das Internet und liest nichts aus Health Connect. Andere Apps sehen die Daten erst, wenn du es ihnen in Health Connect erlaubst. Was sie damit tun, kann diese App nicht steuern.</string>
+    <string name="password">Passwort der Datei, falls sie eins hat (wird nicht gespeichert)</string>
+    <string name="everything">Alles erneut übertragen, auch schon importierte Tage</string>
+    <string name="choose">Datei auswählen und importieren</string>
+    <string name="resume">Import fortsetzen</string>
+    <string name="reading">Die Datei wird gelesen …</string>
+    <string name="running">Import läuft, die neuesten Tage zuerst. Es fehlen noch die Tage vor dem %1$s, zurück bis %2$s. Lass die App offen.</string>
+    <string name="waiting">Health Connect nimmt gerade nichts mehr an. Der nächste Versuch kommt in einer Minute. Lass die App offen.</string>
+    <string name="interrupted">Der letzte Import wurde unterbrochen.</string>
+    <string name="done">Importiert: %1$s bis %2$s. Die Datei im Download-Ordner kannst du jetzt löschen.</string>
+    <string name="without_sessions">Schlaf und Training fehlen, weil die Datei nicht aus dem Export des Collectors stammt.</string>
+    <string name="error_file">Die Datei ist keine Datenbank des Collectors oder enthält keine Daten.</string>
+    <string name="error_password">Das Passwort fehlt oder stimmt nicht.</string>
     <string name="error_health_connect">Health Connect fehlt oder ist veraltet. Bitte installieren oder aktualisieren.</string>
     <string name="error_permissions">Health Connect erlaubt noch keine Einträge. Bitte mindestens einen Datentyp freigeben.</string>
-    <string name="error_other">Die Übertragung ist gescheitert (%1$s).</string>
+    <string name="error_other">Der Import ist gescheitert (%1$s).</string>
 </resources>

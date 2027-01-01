@@ -50,7 +50,7 @@ jobs:
           - { project: Google, filter: 'FullyQualifiedName!~.Web.', mutate: '!**/GoogleDataTypeCatalog.cs !**/DemoHealthSource.cs !**/*OAuth*.cs !**/GoogleIdentityClient.cs' }
           - { project: Garmin, filter: 'FullyQualifiedName!~.Web.', mutate: '!**/GarminDataTypeCatalog.cs !**/GarminLoginClient.cs' }
           - { project: Http, filter: 'FullyQualifiedName!~.Web.', mutate: '**/*.cs' }
-          - { project: Sqlite, filter: 'FullyQualifiedName~SqliteStoreTests', mutate: '**/*.cs' }
+          - { project: Sqlite, filter: 'FullyQualifiedName~SqliteStoreTests|FullyQualifiedName~.Web.Database', mutate: '**/*.cs' }
           # Nur der Zugriffsschutz: Jeder Test startet hier die ganze Anwendung.
           - { project: Web, filter: 'FullyQualifiedName~.Web.', mutate: '**/*Access*.cs' }
     steps:

@@ -38,7 +38,7 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.roundToLong
 import kotlin.reflect.KClass
 
-/** Ein Messwert aus dem Collector. */
+/** Ein Messwert aus dem Collector, in der Ortszeit der Messung. */
 data class Measurement(val time: OffsetDateTime, val value: Double)
 
 data class SleepStage(val start: Instant, val end: Instant, val kind: String)
@@ -51,7 +51,7 @@ data class Exercise(val start: Instant, val end: Instant, val offset: ZoneOffset
  * Was für alle Einträge eines Laufs gleich ist.
  * Health Connect ersetzt einen Eintrag, wenn derselbe Schlüssel mit einer höheren [version] kommt.
  */
-class Run(val now: Instant, val zone: ZoneId, private val manufacturer: String) {
+class Run(val now: Instant, val zone: ZoneId, private val manufacturer: String?) {
     private val version = now.epochSecond
 
     fun metadata(key: String, start: Instant, deviceType: Int): Metadata = Metadata.unknownRecordingMethod(
@@ -199,14 +199,18 @@ private fun interval(
         val end = endOfDay(single.time, run.zone)
         listOfNotNull(intervalRecord(key, single, if (end.toInstant() > run.now) run.now.atOffset(end.offset) else end, valid, deviceType, run, create))
     } else {
-        sums.mapIndexedNotNull { i, sum ->
-            val minuteLater = sum.time.plusMinutes(1)
-            val next = sums.getOrNull(i + 1)?.time
-            val end = if (next != null && next.isBefore(minuteLater)) next else minuteLater
-            intervalRecord(key, sum, end, valid, deviceType, run, create)
+        // Health Connect begrenzt die Datenmenge. Minutenwerte mehrerer Jahre bräuchten viele Stunden.
+        sums.groupBy({ it.time.truncatedToQuarter() }, { it.value }).mapNotNull { (start, values) ->
+            val end = start.plusMinutes(QUARTER)
+            intervalRecord(key, Measurement(start, values.sum()), if (end.toInstant() > run.now) run.now.atOffset(end.offset) else end, valid, deviceType, run, create)
         }
     }
 }
+
+private const val QUARTER = 15L
+
+private fun OffsetDateTime.truncatedToQuarter(): OffsetDateTime =
+    truncatedTo(ChronoUnit.HOURS).plusMinutes(minute / QUARTER * QUARTER)
 
 /** Nullwerte fallen weg: In Health Connect hieße 0, dass sich nachweislich niemand bewegt hat. */
 private fun intervalRecord(

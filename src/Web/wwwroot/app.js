@@ -362,6 +362,7 @@ async function openAccount(id) {
   state.lastRun = null;
   localStorage.setItem('account', id);
   byId('account').value = id;
+  byId('database').href = `/database.html?account=${encodeURIComponent(id)}`;
   await loadMetrics();
   await loadData();
   await refreshStatus();
@@ -375,6 +376,7 @@ function renderAccounts() {
   byId('access').hidden = !hasPassword || accounts.length === 0;
   byId('access').textContent = isAdmin ? 'Zugang' : 'Passwort ändern';
   byId('export').hidden = accounts.length === 0;
+  byId('database').hidden = accounts.length === 0;
   byId('logout').hidden = !hasPassword;
 }
 

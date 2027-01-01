@@ -51,4 +51,4 @@ Verläufe innerhalb eines Tages gibt Garmin erst ab dem 1. Juli 2026 heraus. Äl
 
 ## Takt in Health Connect
 
-Die [Android-App](../android/README.md) schreibt den Puls als Mittelwert je Minute. Alle anderen Werte behalten ihren Takt.
+Die [Android-App](../android/README.md) schreibt den Puls als Mittelwert je Minute und fasst Summen wie Schritte, Distanz und Kalorien zu Viertelstunden zusammen. Alle anderen Werte behalten ihren Takt. Ohne diese Zusammenfassung dauerte der Import mehrerer Jahre viel länger, weil Health Connect je App nur 35 MB in 15 Minuten annimmt.
