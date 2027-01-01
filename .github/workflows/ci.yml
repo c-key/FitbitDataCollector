@@ -57,6 +57,26 @@ jobs:
           --env Collector__Demo=true --env Collector__Password=only-for-this-test health-data-collector
       - run: curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://localhost:5080/healthz
 
+  android:
+    name: Android app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run: { working-directory: android, shell: bash }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      # Prüfsumme von https://services.gradle.org/distributions/gradle-9.9.4-wrapper.jar.sha256
+      - run: echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+      - run: bash gradlew assembleDebug testDebugUnitTest lintDebug --console=plain 2>&1 | tee /tmp/gradle.log
+      - if: failure()
+        run: |
+          grep -E '^e: |FAILED|^> |error:|Error:' /tmp/gradle.log | head -9 | sed 's/^/::error::/'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: health-bridge-apk, path: android/build/outputs/apk/debug, retention-days: 30 }
+
   secrets:
     name: No secrets in Git
     runs-on: ubuntu-24.04

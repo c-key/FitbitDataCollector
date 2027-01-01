@@ -24,6 +24,15 @@ client_secret*.json
 appsettings.Local.json
 /secrets/
 
+# Android-App
+/android/build/
+/android/.gradle/
+/android/.kotlin/
+/android/local.properties
+*.apk
+*.jks
+*.keystore
+
 # Berichte aus ZAP und Stryker
 /build/
 StrykerOutput/
