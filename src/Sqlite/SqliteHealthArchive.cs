@@ -16,7 +16,7 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
 
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
-        var metricIds = ReadMetricIds(connection, transaction, type.Id);
+        var metricIds = ReadMetricIds(connection, transaction, "data_type", type.Id);
         var days = points.Select(p => p.Day).Distinct().ToList();
 
         DeleteDays(connection, transaction, type.Id, metricIds.Values, days);
@@ -24,6 +24,53 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
         InsertRecords(connection, transaction, type.Id, points);
         UpdateCondensedValues(connection, transaction, metricIds.Values, days);
         transaction.Commit();
+    }
+
+    public void ReplaceImport(string source, IReadOnlyList<DataPoint> points)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        if (points.Count == 0)
+        {
+            return;
+        }
+
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        var used = points.SelectMany(p => p.Values).Select(v => v.MetricKey).ToHashSet();
+        var metricIds = ReadMetricIds(connection, transaction, "source", source).Where(m => used.Contains(m.Key)).ToDictionary();
+        var days = points.Select(p => p.Day).Distinct().ToList();
+        foreach (var id in metricIds.Values)
+        {
+            connection.Execute(
+                """
+                DELETE FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end;
+                DELETE FROM five_minutes WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end;
+                DELETE FROM daily WHERE metric_id = $id AND day >= $first AND day <= $last;
+                """,
+                transaction,
+                ("$id", id),
+                ("$start", days.Min().ToSeconds()),
+                ("$end", days.Max().AddDays(1).ToSeconds()),
+                ("$first", days.Min().ToText()),
+                ("$last", days.Max().ToText()));
+        }
+
+        InsertSamples(connection, transaction, metricIds, points);
+        UpdateCondensedValues(connection, transaction, metricIds.Values, days);
+        transaction.Commit();
+    }
+
+    public void PreferSource(string metricKey, string source)
+    {
+        using var connection = database.Open();
+        connection.Execute(
+            """
+            INSERT INTO preference (metric_key, source) VALUES ($key, $source)
+            ON CONFLICT (metric_key) DO UPDATE SET source = excluded.source
+            """,
+            null,
+            ("$key", metricKey),
+            ("$source", source));
     }
 
     public DateOnly? GetLastDayWithData(DataType type)
@@ -103,10 +150,9 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
     }
 
     private static Dictionary<string, long> ReadMetricIds(
-        SqliteConnection connection, SqliteTransaction transaction, string dataTypeId)
+        SqliteConnection connection, SqliteTransaction transaction, string column, string value)
     {
-        using var command = connection.Command(
-            "SELECT key, id FROM metric WHERE data_type = $type", transaction, ("$type", dataTypeId));
+        using var command = connection.Command($"SELECT key, id FROM metric WHERE {column} = $value", transaction, ("$value", value));
         using var reader = command.ExecuteReader();
         var ids = new Dictionary<string, long>();
         while (reader.Read())

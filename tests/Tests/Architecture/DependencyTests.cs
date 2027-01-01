@@ -4,6 +4,7 @@ using HealthDataCollector.Core.Ports;
 using HealthDataCollector.Garmin;
 using HealthDataCollector.Google;
 using HealthDataCollector.Http;
+using HealthDataCollector.Import;
 using HealthDataCollector.Sqlite;
 
 namespace HealthDataCollector.Tests.Architecture;
@@ -15,6 +16,7 @@ public class DependencyTests
     private static readonly Assembly Google = typeof(GoogleHealthSource).Assembly;
     private static readonly Assembly Garmin = typeof(GarminHealthSource).Assembly;
     private static readonly Assembly Http = typeof(HealthApiClient).Assembly;
+    private static readonly Assembly Import = typeof(HealthFileImporter).Assembly;
     private static readonly Assembly Sqlite = typeof(HealthDatabase).Assembly;
 
     [Fact]
@@ -42,6 +44,7 @@ public class DependencyTests
         Assert.Equal(coreAndHttp, References(Google).Where(IsOwn).Order());
         Assert.Equal(coreAndHttp, References(Garmin).Where(IsOwn).Order());
         Assert.Equal([Core.GetName().Name], References(Http).Where(IsOwn));
+        Assert.Equal([Core.GetName().Name], References(Import).Where(IsOwn));
         Assert.Equal([Core.GetName().Name], References(Sqlite).Where(IsOwn));
     }
 

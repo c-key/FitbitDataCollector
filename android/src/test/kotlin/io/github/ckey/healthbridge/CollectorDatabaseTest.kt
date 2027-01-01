@@ -35,6 +35,16 @@ class CollectorDatabaseTest {
     }
 
     @Test
+    fun `only the chosen source counts`() {
+        val database = create()
+        database.chooseSecondScale()
+        database.weight("2026-07-01T08:00:00", 80)
+        database.secondWeight("2026-07-01T08:05:00", 79)
+
+        assertEquals(listOf(79.0), database.open().use { it.measurements("weight", day) }.map { it.value })
+    }
+
+    @Test
     fun `a metric the collector does not know has no values`() {
         create().open().use { assertTrue(it.measurements("vo2_max", day).isEmpty()) }
     }

@@ -19,8 +19,11 @@ export async function request(path, options) {
 
 export const remove = path => request(path, { method: 'DELETE' });
 
-export const post = (path, body) => request(path, {
-  method: 'POST',
+const send = method => (path, body) => request(path, {
+  method,
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body ?? {}),
 });
+
+export const post = send('POST');
+export const put = send('PUT');

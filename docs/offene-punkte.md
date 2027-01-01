@@ -37,6 +37,16 @@ Der Abruf ist eingebaut. Garmin ist erreichbar und lehnt einen erfundenen Schlü
 
 Was der Collector bewusst nicht abruft, steht in [messreihen.md](messreihen.md#nicht-abgerufen). Strecken liefert Garmin als FIT-Datei im ZIP. Die zeitliche Abfolge der Schlafphasen gibt die API nicht heraus, nur die Summen.
 
+## Import
+
+Die Leser folgen dem Quellcode der Apps und sind mit nachgebauten Dateien getestet. Zu prüfen mit echten Exporten:
+
+- Erkennt der Import jede Datei, und stimmen Anzahl und Zeitraum in der Meldung?
+- Öffnet er eine mit Passwort gesicherte ZIP-Datei aus MediLog?
+- openScale: Stimmen Kilogramm, Zentimeter und Muskeln in Prozent? Das CSV nennt keine Einheiten.
+
+Bekannte Grenzen: openScale 2 exportiert keinen BMI, und der Collector berechnet ihn nicht aus dem Gewicht. Der Eisprung des laufenden Zyklus fehlt, bis der nächste beginnt.
+
 ## Android-App
 
 Die App steht in [android](../android/README.md). Zu prüfen auf einem echten Handy:

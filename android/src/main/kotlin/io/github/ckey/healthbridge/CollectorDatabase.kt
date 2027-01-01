@@ -33,7 +33,9 @@ class CollectorDatabase(file: File) : AutoCloseable {
         try {
             opened = BundledSQLiteDriver().open(file.path)
             connection = opened
-            metrics = query("SELECT key, id FROM metric") { it.getText(0) to it.getLong(1) }.toMap()
+            // Seit Schema 4 kann eine Messreihe mehrere Quellen haben. Die Sicht nennt nur die gewählte.
+            val hasSources = query("SELECT 1 FROM sqlite_schema WHERE name = 'v_metric'") { true }.isNotEmpty()
+            metrics = query("SELECT key, id FROM ${if (hasSources) "v_metric" else "metric"}") { it.getText(0) to it.getLong(1) }.toMap()
             hasSessions = query("SELECT 1 FROM sqlite_schema WHERE name = 'export_info'") { true }.isNotEmpty()
             source = if (hasSessions) query("SELECT source FROM export_info") { it.getText(0) }.firstOrNull() else null
         } catch (e: RuntimeException) {

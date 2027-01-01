@@ -59,6 +59,7 @@ async function load() {
     row.append(
       element('td', metric.label),
       element('td', metric.group),
+      element('td', metric.source),
       element('td', day(metric.firstDay)),
       element('td', day(metric.lastDay)),
       element('td', `${count(metric.days)} von ${count(daysBetween(metric.firstDay, metric.lastDay))}`, 'number'),

@@ -15,7 +15,7 @@ public class DemoHealthSourceTests
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero));
         using var directory = new TemporaryDirectory();
         var source = new DemoHealthSource(time, person: 0);
-        using var database = new HealthDatabase(Path.Combine(directory.Path, "demo.db"), source.DataTypes);
+        using var database = new HealthDatabase(Path.Combine(directory.Path, "demo.db"), new SourceCatalog("Google", source.DataTypes));
         var queries = new SqliteHealthQueries(database);
         using var sync = new SyncService(
             source, source, new SqliteHealthArchive(database), new SyncSettings(new DateOnly(2026, 2, 15), 7), time);

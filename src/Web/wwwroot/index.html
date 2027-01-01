@@ -17,7 +17,9 @@
     <label>Konto <select id="account"></select></label>
     <button id="add-account" type="button">Konto hinzufügen</button>
     <button id="access" type="button" hidden>Passwort</button>
+    <button id="import" type="button" hidden>Import</button>
     <button id="export" type="button" hidden>Export</button>
+    <a id="settings" class="button" hidden>Einstellungen</a>
     <a id="database" class="button" hidden>Datenbank</a>
     <span class="spacer"></span>
     <span id="status" role="status"></span>
@@ -169,6 +171,28 @@ dotnet user-secrets set "Google:ClientSecret" "&lt;Client-Secret&gt;" --project 
       <div class="group">
         <button type="submit" class="primary">Herunterladen</button>
         <button type="button" id="export-cancel">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog">
+    <form method="dialog" id="import-form">
+      <h2>Daten aus einer App importieren</h2>
+      <p>Der Collector erkennt die App am Inhalt der Datei:</p>
+      <ul>
+        <li>openScale: Gewicht und Körperwerte, als CSV exportiert</li>
+        <li>MediLog: Blutdruck und weitere Werte, als ZIP gesichert oder als CSV exportiert</li>
+        <li>Periodical: Zyklus und berechneter Eisprung, aus der Sicherung der App</li>
+      </ul>
+      <label>Datei <input id="import-file" type="file" required></label>
+      <label>Passwort, nur bei verschlüsseltem ZIP <input id="import-password" type="password" maxlength="200" autocomplete="off"></label>
+      <label id="import-profile-label" hidden>Person <select id="import-profile"></select></label>
+      <p>Werte aus Google und Garmin bleiben stehen. Ein neuer Import ersetzt nur frühere Werte aus derselben App im selben Zeitraum.</p>
+      <p id="import-error" class="error" role="alert"></p>
+      <div id="import-result" role="status"></div>
+      <div class="group">
+        <button type="submit" class="primary" id="import-submit">Importieren</button>
+        <button type="button" id="import-cancel">Schließen</button>
       </div>
     </form>
   </dialog>

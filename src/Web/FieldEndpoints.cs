@@ -32,7 +32,7 @@ internal static class FieldEndpoints
                 return Refuse("Das Konto ist nicht mit Garmin verbunden.");
             }
 
-            var lastDays = account.Queries.GetMetrics().ToDictionary(m => m.Metric.Key, m => m.LastDay);
+            var lastDays = account.Queries.GetSources().Where(s => !s.IsImported).ToDictionary(s => s.MetricKey, s => s.LastDay);
             var yesterday = DateOnly.FromDateTime(time.GetLocalNow().DateTime).AddDays(-1);
             var types = new List<InspectedType>();
             foreach (var type in granted.Where(inspector.CanInspect))

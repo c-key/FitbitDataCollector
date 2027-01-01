@@ -80,7 +80,7 @@ public sealed class SqliteStoreTests : IDisposable
         _archive.SaveProgress("heart-rate", new SyncProgress(Day.AddDays(-30), Day));
         var extended = Steps with { Metrics = [.. Steps.Metrics, new Metric("distance", "Distanz", "km", Aggregation.Sum)] };
 
-        using (var database = new HealthDatabase(Path.Combine(_directory.Path, "test.db"), [Heart, extended, Exercise]))
+        using (var database = new HealthDatabase(Path.Combine(_directory.Path, "test.db"), new SourceCatalog("Google", [Heart, extended, Exercise])))
         {
             var archive = new SqliteHealthArchive(database);
             Assert.Null(archive.GetProgress("steps"));
@@ -88,7 +88,7 @@ public sealed class SqliteStoreTests : IDisposable
             archive.SaveProgress("steps", new SyncProgress(Day, Day));
         }
 
-        using var reopened = new HealthDatabase(Path.Combine(_directory.Path, "test.db"), [Heart, extended, Exercise]);
+        using var reopened = new HealthDatabase(Path.Combine(_directory.Path, "test.db"), new SourceCatalog("Google", [Heart, extended, Exercise]));
         Assert.NotNull(new SqliteHealthArchive(reopened).GetProgress("steps"));
         Assert.Equal([100], DailyValues("steps"));
     }
@@ -136,6 +136,9 @@ public sealed class SqliteStoreTests : IDisposable
         _database.Dispose();
         Execute("""
             DROP VIEW v_daily;
+            DROP VIEW v_metric;
+            DROP TABLE preference;
+            DROP TABLE setting;
             ALTER TABLE daily DROP COLUMN cadence_seconds;
             CREATE VIEW v_daily AS SELECT day FROM daily;
             PRAGMA user_version = 2;
@@ -295,7 +298,7 @@ public sealed class SqliteStoreTests : IDisposable
         return cadences;
     }
 
-    private HealthDatabase Open() => new(Path.Combine(_directory.Path, "test.db"), [Heart, Steps, Exercise]);
+    private HealthDatabase Open() => new(Path.Combine(_directory.Path, "test.db"), new SourceCatalog("Google", [Heart, Steps, Exercise]));
 
     private IEnumerable<double> DailyValues(string metric) =>
         _queries.GetSeries(metric, Day.AddDays(-50).ToDateTime(default), Day.AddDays(10).ToDateTime(default), 800)!.Points.Select(p => p.Value);

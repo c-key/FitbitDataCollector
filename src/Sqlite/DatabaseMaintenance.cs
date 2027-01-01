@@ -5,7 +5,7 @@ namespace HealthDataCollector.Sqlite;
 public sealed record StorageState(long Bytes, long UnusedBytes, long Sessions, IReadOnlyList<MetricStorage> Metrics);
 
 /// <param name="Days">Anzahl Tage mit mindestens einem Wert.</param>
-public sealed record MetricStorage(string Key, string Label, string Group, DateOnly FirstDay, DateOnly LastDay, long Days, long Values);
+public sealed record MetricStorage(string Key, string Label, string Group, string Source, DateOnly FirstDay, DateOnly LastDay, long Days, long Values);
 
 /// <param name="Problem">null, wenn die Datei in Ordnung ist.</param>
 /// <param name="CompactBytes">Größe nach dem Aufräumen.</param>
@@ -25,12 +25,12 @@ public sealed class DatabaseMaintenance(HealthDatabase database)
             // daily kennt die Anzahl je Tag schon, sample zu zählen dauert bei Jahren an Pulswerten Sekunden.
             connection.Query(
                 """
-                SELECT m.key, m.label, m.group_name, min(d.day), max(d.day), count(*), sum(d.n)
+                SELECT m.key, m.label, m.group_name, min(d.day), max(d.day), count(*), sum(d.n), m.source
                 FROM daily d JOIN metric m ON m.id = d.metric_id
                 GROUP BY m.id ORDER BY sum(d.n) DESC, m.id
                 """,
                 r => new MetricStorage(
-                    r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3).ToDay(), r.GetString(4).ToDay(), r.GetInt64(5), r.GetInt64(6))));
+                    r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(7), r.GetString(3).ToDay(), r.GetString(4).ToDay(), r.GetInt64(5), r.GetInt64(6))));
     }
 
     /// <summary>

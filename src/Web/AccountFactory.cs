@@ -1,7 +1,9 @@
 using HealthDataCollector.Core.Application;
+using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
 using HealthDataCollector.Garmin;
 using HealthDataCollector.Google;
+using HealthDataCollector.Import;
 using HealthDataCollector.Sqlite;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -14,6 +16,7 @@ internal sealed class AccountFactory(
     GoogleOAuthClient oauth,
     GarminLoginClient garminLogin,
     IDataProtectionProvider protection,
+    HealthFileImporter importer,
     TimeProvider time,
     ILoggerFactory loggers)
 {
@@ -22,17 +25,21 @@ internal sealed class AccountFactory(
     public Account Create(AccountFolder folder)
     {
         var (source, tracks, connection, records) = CreateSource(folder);
-        var database = new HealthDatabase(folder.DatabasePath, source.DataTypes);
+        var database = new HealthDatabase(
+            folder.DatabasePath, new SourceCatalog(folder.Profile.Source.ToString(), source.DataTypes), importer.Catalogs);
+        var archive = new SqliteHealthArchive(database);
         var settings = new SyncSettings(
             options.HistoryStart ?? DateOnly.FromDateTime(time.GetLocalNow().DateTime).AddYears(-3),
             options.LateDataDays);
         return new Account(
             folder,
             database,
+            archive,
+            new SqliteSettingsStore(database),
             source,
             connection,
             records,
-            new SyncService(source, tracks, new SqliteHealthArchive(database), settings, time),
+            new SyncService(source, tracks, archive, settings, time),
             TimeSpan.FromMinutes(options.SyncIntervalMinutes),
             time,
             loggers.CreateLogger<Account>());

@@ -4,6 +4,8 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 
 - Mehrere Konten, jedes mit eigener Datenbank und eigenem Zugang
 - Ein Abruf holt nur, was in der Datenbank fehlt
+- Import aus [openScale, MediLog und Periodical](#dateien-importieren), für Gewicht, Blutdruck und Zyklus
+- Warnbereiche, Grenzwerte und Pulszonen im Diagramm, je Konto einstellbar
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
 - Seite mit dem Zustand der Datenbank und Hinweisen zur Pflege
@@ -13,7 +15,7 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 Fitbit hat seine eigene Web API abgeschaltet, deshalb nutzt das Projekt den Nachfolger von Google.
 Das Projekt ist kein Produkt von Google, Fitbit oder Garmin und kein Medizinprodukt.
 
-**Stand:** Ein Abruf mit einem echten Konto bei Google oder Garmin ist noch nicht bestätigt, getestet ist gegen nachgestellte Antworten und im Demo-Modus. Die Android-App ist noch auf keinem Gerät gelaufen.
+**Stand:** Ein Abruf mit einem echten Konto bei Google oder Garmin ist noch nicht bestätigt, getestet ist gegen nachgestellte Antworten und im Demo-Modus. Der Import ist mit nachgebauten Dateien getestet, nicht mit echten Exporten. Die Android-App ist noch auf keinem Gerät gelaufen.
 Siehe [offene Punkte](docs/offene-punkte.md).
 
 ## Ausprobieren ohne Konto
@@ -55,7 +57,7 @@ Garmin darf die Zahl der Anfragen jederzeit ändern, den Zugang drosseln oder sp
 
 Scheitert die Anmeldung, nennt die Meldung den Schritt und den Grund, zum Beispiel „Kennung abfragen: HTTP 503“. Dasselbe steht im Konsolenfenster des Collectors, ohne Schlüssel und ohne Gesundheitsdaten.
 
-Ein Konto hat genau eine Quelle. Wer Fitbit und Garmin nutzt, legt zwei Konten an, sonst zählten Schritte doppelt.
+Ein Konto ruft nur eine Quelle ab. Wer Fitbit und Garmin nutzt, legt zwei Konten an. Werte aus Apps kommen per [Import](#dateien-importieren) dazu.
 
 ## Starten unter Windows
 
@@ -112,6 +114,23 @@ Ein NAS ist nicht nötig. Es lohnt sich, wenn der Abruf ohne eingeschalteten PC 
 
 Den Port nicht ohne HTTPS ins Netz öffnen, sonst gehen Passwort und Gesundheitsdaten unverschlüsselt über die Leitung.
 
+## Dateien importieren
+
+Der Knopf „Import“ liest Exportdateien in das gewählte Konto. Die App erkennt der Collector am Inhalt.
+
+| App | Datei | Messreihen |
+|---|---|---|
+| [openScale](https://github.com/oliexdev/openScale) | CSV-Export | Gewicht, BMI, Körperfett, Körperwasser, Muskeln, Umfänge |
+| [MediLog](https://codeberg.org/toz/MediLog) | CSV-Export oder Sicherung als ZIP, auch mit Passwort | Blutdruck, Blutzucker, Temperatur, SpO2, Gewicht, Trinkmenge |
+| [Periodical](https://github.com/arnowelzel/periodical) | Sicherung | Blutung, Zykluslänge, berechneter Eisprung |
+
+- Enthält eine MediLog-Datei mehrere Personen, fragt der Import, welche gemeint ist.
+- Ein erneuter Import ersetzt die Werte dieser App im Zeitraum der Datei. Ältere und neuere bleiben stehen.
+- Notizen, Symptome, Tagebuch und Dokumente liest der Import nicht.
+- openScale nennt im CSV keine Einheiten. Der Import geht von Kilogramm, Zentimetern und Muskeln in Prozent aus.
+
+**Mehrere Quellen für eine Messreihe:** Kommt das Gewicht von der Uhr und aus openScale, bleiben beide gespeichert. Das Diagramm zeigt zuerst die Quelle des Kontos, am Diagramm wählst du eine andere. Die Wahl gilt auch für CSV-Export und Android-App.
+
 ## Zugänge
 
 Mit `Collector:Password` verlangt die Oberfläche eine Anmeldung:
@@ -136,7 +155,38 @@ Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als
 | `Collector:LateDataDays` | 7 | So viele Tage liest der erste Abruf eines Tages erneut, weil die Quellen Daten nachliefern |
 | `Collector:Password` | leer | Passwort des Verwalters, Pflicht für Zugriffe aus dem Netz |
 | `Collector:Theme` | leer | Eigene Farben, siehe [unten](#farben-anpassen) |
+| `Collector:Limits` | siehe `appsettings.json` | Warn- und Grenzwerte, siehe [unten](#warnbereiche-und-pulszonen) |
+| `Collector:HeartRateZones` | leer | Beginn der Pulszonen in bpm, höchstens fünf |
 | `Google:ExcludedScopes` | leer | Scopes, die nicht angefragt werden |
+
+### Auswertung je Konto
+
+Der Link „Einstellungen“ öffnet eine Seite für das gewählte Konto. Dort stehen Erklärungen zu jeder Auswahl:
+
+- **BMI:** Formel (üblich oder nach Trefethen) und Skala (WHO, WHO für asiatische Bevölkerungen, nach Alter, DGE für Frauen oder Männer, eigene Grenzen)
+- **Eisprung:** Rechenweg. Voreingestellt ist der von Periodical, Zykluslänge minus 14 Tage
+- **Pulszonen** mit eigenen Grenzen
+- **Warnbereiche und Grenzwerte** für jede Messreihe
+
+Formeln und Skalen wirken auf Diagramme, Übersicht und CSV-Export. Die Datenbank behält die Werte der App.
+
+### Warnbereiche und Pulszonen
+
+Diagramme zeigen den Bereich jenseits einer Grenze in kräftiger Farbe und den Bereich davor abgeschwächt. Vorgaben für alle Konten stehen in `appsettings.json`, die Seite „Einstellungen“ überschreibt sie je Konto:
+
+```json
+"Collector": {
+  "HeartRateZones": [ 95, 114, 133, 152, 171 ],
+  "Limits": {
+    "blood_pressure_systolic": { "Low": 90, "HighWarning": 120, "High": 135 },
+    "weight": { "High": 85 }
+  }
+}
+```
+
+`Low`, `LowWarning`, `HighWarning` und `High` müssen in dieser Reihenfolge ansteigen, jeder Wert darf fehlen. Die Schlüssel stehen in [docs/messreihen.md](docs/messreihen.md).
+
+Die mitgelieferten Werte sind allgemeine Richtwerte für Erwachsene und keine Diagnose. Der Blutdruck folgt der [ESC-Leitlinie 2024](https://academic.oup.com/eurheartj/article/45/38/3912/7741010) für Messungen zu Hause. Bei Vorerkrankungen gelten die Werte deiner Ärztin oder deines Arztes.
 
 ### Farben anpassen
 
@@ -159,12 +209,14 @@ Hell und dunkel haben eigene Farben, der Browser wählt nach der Einstellung des
 | `button`, `buttonText` | Hervorgehobene Knöpfe |
 | `line`, `grid` | Diagramme |
 | `deep`, `light`, `rem`, `awake`, `asleep` | Schlafphasen |
+| `limitHigh`, `limitLow`, `warning` | Über der oberen Grenze, unter der unteren, Warnbereich davor |
+| `zone1` bis `zone5` | Pulszonen |
 
 Farben stehen als `#rrggbb`. Bei einem Schreibfehler startet der Collector nicht und nennt den falschen Eintrag. Änderungen gelten nach einem Neustart.
 
 ## Daten weiterverarbeiten
 
-Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name, Passwort als Hash), `health.db` und `google-token.bin` oder `garmin-key.bin`. Messreihen heißen bei Google und Garmin gleich.
+Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name, Passwort als Hash), `health.db` und `google-token.bin` oder `garmin-key.bin`. Messreihen heißen bei allen Quellen gleich, die Spalte `source` nennt die Quelle.
 
 | In der Datenbank | Inhalt |
 |---|---|
@@ -177,6 +229,8 @@ Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name, Passwo
 SELECT day, value FROM v_daily WHERE metric = 'resting_heart_rate' ORDER BY day;
 ```
 
+Gibt es eine Messreihe aus mehreren Quellen, grenzt `AND source = 'openScale'` sie ein. BMI und Eisprung stehen hier so, wie die App sie geliefert oder berechnet hat.
+
 Lesen geht auch, während die Anwendung läuft.
 
 **Export:** Der Knopf „Export“ lädt alle Daten eines Kontos als eine Datei herunter. Mit Passwort entsteht ein mit AES-256 verschlüsseltes ZIP, ohne Passwort eine lesbare SQLite-Datei.
@@ -187,6 +241,7 @@ Lesen geht auch, während die Anwendung läuft.
 
 - Die Anwendung spricht nur mit Google und Garmin, und mit Garmin nur, wenn ein Konto es nutzt. Es gibt keine Telemetrie, und der Browser lädt nichts von fremden Servern.
 - Bei Google fragt sie nur Leserechte an. Ein Garmin-Schlüssel kennt keine Abstufung, die Anwendung liest damit nur.
+- Importierte Dateien liest der Collector direkt ein und speichert sie nicht.
 - Trainings von Garmin enthalten im Original-JSON die Koordinaten des Startpunkts.
 - Den Datenordner darf nur dein Benutzerkonto lesen. Die Datenbanken sind **nicht verschlüsselt**, Google-Tokens und Garmin-Schlüssel schon.
 - Ein Kontozugang sieht nur das eigene Konto, der Verwalter alle.

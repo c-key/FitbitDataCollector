@@ -23,6 +23,12 @@ public sealed class CollectorOptions
 
     public ThemeOptions Theme { get; set; } = new();
 
+    /// <summary>Warnungen und Grenzen je Messreihe für die Diagramme. Jedes Konto kann eigene speichern.</summary>
+    public IDictionary<string, LimitOptions?> Limits { get; } = new Dictionary<string, LimitOptions?>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Der Puls, ab dem jede Zone beginnt, aufsteigend. Leer heißt: keine Zonen. Jedes Konto kann eigene speichern.</summary>
+    public IList<double> HeartRateZones { get; } = [];
+
     public string ResolvedDataDirectory => DataDirectory.Length > 0
         ? Path.GetFullPath(DataDirectory)
         : Path.Combine(

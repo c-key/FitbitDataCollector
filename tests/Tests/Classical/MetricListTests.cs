@@ -1,5 +1,6 @@
 using HealthDataCollector.Garmin;
 using HealthDataCollector.Google;
+using HealthDataCollector.Import;
 
 namespace HealthDataCollector.Tests.Classical;
 
@@ -16,8 +17,9 @@ public class MetricListTests
         }
 
         var text = File.ReadAllText(Path.Combine(root.FullName, "docs", "messreihen.md"));
-        var metrics = GoogleDataTypeCatalog.All.SelectMany(t => t.ToDomain().Metrics)
-            .Concat(GarminDataTypeCatalog.All.SelectMany(t => t.ToDomain().Metrics));
+        var metrics = GoogleHealthSource.Catalog.Concat(GarminHealthSource.Catalog)
+            .Concat(HealthFileImporter.BuiltIn.SelectMany(f => f.Catalog.DataTypes))
+            .SelectMany(t => t.Metrics);
 
         Assert.All(metrics, m => Assert.Contains($"| `{m.Key}` | {m.Label} | {m.Unit} |", text, StringComparison.Ordinal));
     }

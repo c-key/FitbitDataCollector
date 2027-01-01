@@ -66,6 +66,13 @@
           "HealthDataCollector.Core": "[1.0.0, )"
         }
       },
+      "healthdatacollector.import": {
+        "type": "Project",
+        "dependencies": {
+          "HealthDataCollector.Core": "[1.0.0, )",
+          "SharpZipLib": "[1.4.2, )"
+        }
+      },
       "healthdatacollector.sqlite": {
         "type": "Project",
         "dependencies": {

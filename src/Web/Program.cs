@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using HealthDataCollector.Garmin;
 using HealthDataCollector.Google;
+using HealthDataCollector.Import;
 using HealthDataCollector.Web;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -23,6 +24,13 @@ var services = builder.Services;
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton(options);
 services.AddSingleton(google);
+var importer = new HealthFileImporter(HealthFileImporter.BuiltIn);
+services.AddSingleton(importer);
+// Eine falsche Angabe in der Konfiguration soll den Start abbrechen, nicht erst ein Diagramm.
+services.AddSingleton(new ChartLimits(
+    options,
+    GoogleHealthSource.Catalog.Concat(GarminHealthSource.Catalog).Concat(importer.Catalogs.SelectMany(c => c.DataTypes)).SelectMany(t => t.Metrics),
+    TimeProvider.System));
 
 var protection = services.AddDataProtection()
     .SetApplicationName("HealthDataCollector")
@@ -45,7 +53,11 @@ services.AddSingleton<AccountRegistry>();
 services.AddSingleton<AccountAccess>();
 services.AddHostedService(s => s.GetRequiredService<AccountRegistry>());
 
-services.ConfigureHttpJsonOptions(json => json.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.Never);
+services.ConfigureHttpJsonOptions(json =>
+{
+    json.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
+    json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
+});
 services.AddAccessControl(options);
 
 var app = builder.Build();
@@ -63,6 +75,8 @@ app.MapGoogle();
 app.MapGarmin();
 app.MapData();
 app.MapDatabase();
+app.MapImport();
+app.MapSettings();
 app.MapFields();
 app.MapTheme(options);
 

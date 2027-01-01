@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Einstellungen · Health Data Collector</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="theme.css">
+  <script type="module" src="settings.js"></script>
+</head>
+<body>
+  <header>
+    <h1 id="title">Einstellungen</h1>
+    <span class="spacer"></span>
+    <a id="back" class="button" href="/">Zu den Diagrammen</a>
+  </header>
+
+  <main>
+    <p id="message" class="message" role="alert" hidden></p>
+
+    <form id="form" class="settings" hidden>
+      <p>Die Einstellungen gelten nur für dieses Konto und liegen in seiner Datenbank. Gespeicherte Messwerte ändern sich nicht, du kannst jede Wahl zurücknehmen. Richtwerte sind allgemeine Angaben und keine Diagnose. Was für dich gilt, sagt dir deine Ärztin oder dein Arzt.</p>
+
+      <section class="panel">
+        <h2>Angaben zur Person</h2>
+        <p>Beide Angaben sind freiwillig. Die Größe braucht nur der BMI nach Trefethen, das Geburtsjahr nur die BMI-Skala nach Alter und der Vorschlag für die Pulszonen.</p>
+        <div class="fields">
+          <label>Größe in cm <input id="height" type="number" min="100" max="250" step="0.1"></label>
+          <label>Geburtsjahr <input id="birth-year" type="number" min="1900" max="2100"></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>BMI</h2>
+        <div class="fields">
+          <label>Berechnung
+            <select id="bmi-formula">
+              <option value="Classic">Klassisch</option>
+              <option value="Trefethen">Nach Trefethen</option>
+            </select>
+          </label>
+          <label>Skala
+            <select id="bmi-scale">
+              <option value="Who">WHO, Erwachsene</option>
+              <option value="WhoAsia">WHO, asiatische Herkunft</option>
+              <option value="Age">Nach Alter</option>
+              <option value="DgeWomen">DGE, Frauen</option>
+              <option value="DgeMen">DGE, Männer</option>
+              <option value="Custom">Eigene Werte</option>
+            </select>
+          </label>
+        </div>
+        <p id="bmi-limits" role="status"></p>
+        <details>
+          <summary>Welche Berechnung und welche Skala passen zu mir?</summary>
+          <dl>
+            <dt>Klassisch (Standard)</dt>
+            <dd>Gewicht in kg geteilt durch Größe in m zum Quadrat. So rechnen Waagen, Apps und Arztpraxen, und für diesen Wert gelten alle Skalen hier.</dd>
+            <dt>Nach Trefethen</dt>
+            <dd>1,3 × Gewicht geteilt durch Größe hoch 2,5. Der klassische BMI fällt bei großen Menschen eher zu hoch und bei kleinen eher zu niedrig aus, diese Formel gleicht das aus. Bei 1,69 m sind beide gleich. Sie ist ein Vorschlag des Mathematikers Nick Trefethen von 2013, medizinisch anerkannt ist sie nicht. Die Skalen sind für den klassischen BMI gemacht und passen nur ungefähr.</dd>
+            <dt>WHO, Erwachsene (Standard)</dt>
+            <dd>Die übliche Einteilung: unter 18,5 Untergewicht, ab 25 Übergewicht, ab 30 Adipositas.</dd>
+            <dt>WHO, asiatische Herkunft</dt>
+            <dd>Bei Menschen asiatischer Herkunft steigt das Risiko für Diabetes und Herzkrankheiten schon früher. Die WHO nennt dafür zusätzlich 23 und 27,5.</dd>
+            <dt>Nach Alter</dt>
+            <dd>Der wünschenswerte Bereich steigt von 19 bis 24 (bis 24 Jahre) auf 24 bis 29 (ab 65 Jahren). Die Tabelle stammt vom National Research Council der USA von 1989. Sie nennt nur diesen Bereich, deshalb zeigt das Diagramm Warnungen und keine Grenzen. Die WHO unterscheidet bei Erwachsenen nicht nach Alter.</dd>
+            <dt>DGE, Frauen oder Männer</dt>
+            <dd>Die Deutsche Gesellschaft für Ernährung hat 1992 nach Geschlecht getrennt: Normal sind 19 bis unter 24 für Frauen und 20 bis unter 25 für Männer.</dd>
+            <dt>Eigene Werte</dt>
+            <dd>Es gelten die Werte aus der Zeile „BMI“ in der Tabelle unten.</dd>
+          </dl>
+          <p>Der BMI unterscheidet nicht zwischen Muskeln und Fett. Für Kinder, Schwangere und sehr muskulöse Menschen sagt er wenig aus.</p>
+        </details>
+      </section>
+
+      <section class="panel">
+        <h2>Warnungen und Grenzen</h2>
+        <p>Das Diagramm färbt ein, was <span class="high">über der oberen Grenze</span>, <span class="low">unter der unteren Grenze</span> oder <span class="warning">im Warnbereich</span> liegt. Der Warnbereich reicht von der Warnung bis zur Grenze. Leere Felder schalten die Markierung ab.</p>
+        <p>Die Vorgaben für den Blutdruck gelten für Messungen zu Hause und stammen aus der europäischen Leitlinie von 2024: erhöht ab 120 zu 70, Bluthochdruck ab 135 zu 85. In der Arztpraxis liegt die Grenze bei 140 zu 90.</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Messreihe</th><th>Untere Grenze</th><th>Untere Warnung</th><th>Obere Warnung</th><th>Obere Grenze</th><th>Einheit</th><th></th></tr></thead>
+            <tbody id="limits"></tbody>
+          </table>
+        </div>
+        <div class="fields">
+          <label>Weitere Messreihe <input id="add-metric" list="metric-names" placeholder="Name eingeben" autocomplete="off"></label>
+          <datalist id="metric-names"></datalist>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Pulszonen</h2>
+        <p>Trage ein, ab welchem Puls jede Zone beginnt. Leere Felder schalten die Zonen ab. Garmin und Fitbit zeigen deine Zonen in ihren Apps, von dort kannst du sie übernehmen.</p>
+        <div class="fields" id="zones"></div>
+        <div class="fields">
+          <label>Maximaler Puls <input id="max-heart-rate" type="number" min="100" max="240"></label>
+        </div>
+        <div class="group">
+          <button id="suggest-zones" type="button">Zonen ausrechnen</button>
+        </div>
+        <p class="hint">Der Vorschlag setzt die Zonen auf 50, 60, 70, 80 und 90 % des maximalen Pulses. Ohne Angabe schätzt er ihn mit 208 minus 0,7 × Alter. Die Schätzung kann um zehn Schläge und mehr danebenliegen.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Eisprung</h2>
+        <div class="fields">
+          <label>Berechnung
+            <select id="ovulation-method">
+              <option value="App">Wie in der App</option>
+              <option value="FixedDays">Feste Zahl Tage</option>
+              <option value="ByCycleLength">Nach Zykluslänge</option>
+            </select>
+          </label>
+          <label>Tage nach dem Eisprung <input id="luteal-days" type="number" min="7" max="20" required></label>
+        </div>
+        <details>
+          <summary>Welche Berechnung passt zu mir?</summary>
+          <p>Alle drei rechnen im Nachhinein: Länge des Zyklus minus die Tage nach dem Eisprung. Diese zweite Hälfte schwankt weniger als die erste.</p>
+          <dl>
+            <dt>Wie in der App (Standard)</dt>
+            <dd>Zeigt den Tag, den auch die App anzeigt. Periodical zieht 14 Tage ab, wenn du dort nichts anderes eingestellt hast. Bei 28 Tagen ist das Zyklustag 14. Das entspricht der Regel von Hermann Knaus.</dd>
+            <dt>Feste Zahl Tage</dt>
+            <dd>Passt, wenn du deine eigene Zahl kennst, zum Beispiel aus Temperaturmessungen oder Ovulationstests. Üblich sind 10 bis 16 Tage.</dd>
+            <dt>Nach Zykluslänge</dt>
+            <dd>Nimmt Mittelwerte aus 612.613 Zyklen: 8 Tage bei Zyklen bis 20 Tage, 11 bis 24 Tage, 12 bis 30 Tage, darüber 13. Passt, wenn deine Zyklen verschieden lang sind. Quelle: Bull und andere, npj Digital Medicine, 2019.</dd>
+          </dl>
+          <p>Jede Formel liefert eine Schätzung, der wirkliche Tag kann mehrere Tage davon abweichen. Zur Verhütung taugt keine davon.</p>
+        </details>
+      </section>
+
+      <div class="group">
+        <button type="submit" class="primary" id="save">Speichern</button>
+        <span id="saved" role="status"></span>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

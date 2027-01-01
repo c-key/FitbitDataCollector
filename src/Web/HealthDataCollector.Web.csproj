@@ -8,6 +8,7 @@
     <ProjectReference Include="../Core/HealthDataCollector.Core.csproj" />
     <ProjectReference Include="../Garmin/HealthDataCollector.Garmin.csproj" />
     <ProjectReference Include="../Google/HealthDataCollector.Google.csproj" />
+    <ProjectReference Include="../Import/HealthDataCollector.Import.csproj" />
     <ProjectReference Include="../Sqlite/HealthDataCollector.Sqlite.csproj" />
   </ItemGroup>
   <ItemGroup>

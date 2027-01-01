@@ -93,6 +93,9 @@ internal static class GarminDataTypeCatalog
                 Sum("sleep_unmeasurable", "Schlaf ohne Messung", "min", "unmeasurableSleepSeconds", 1 / 60.0),
                 Sum("sleep_awakenings", "Wachphasen", "Anzahl", "awakeCount"),
                 Avg("sleep_score", "Schlafwert", "von 100", "sleepScores.overall.value"),
+                Avg("sleep_deep_share", "Anteil Tiefschlaf", "%", "sleepScores.deepPercentage.value"),
+                Avg("sleep_light_share", "Anteil Leichtschlaf", "%", "sleepScores.lightPercentage.value"),
+                Avg("sleep_rem_share", "Anteil REM-Schlaf", "%", "sleepScores.remPercentage.value"),
                 Avg("spo2_daily", "SpO2 pro Nacht", "%", "averageSpO2Value"),
                 Avg("spo2_daily_low", "SpO2 untere Grenze", "%", "lowestSpO2Value"),
                 Avg("spo2_daily_high", "SpO2 obere Grenze", "%", "highestSpO2Value"),
@@ -246,6 +249,8 @@ internal static class GarminDataTypeCatalog
             [
                 Avg("fitness_age", "Fitnessalter", "Jahre", "fitnessAge"),
                 Avg("fitness_age_achievable", "Erreichbares Fitnessalter", "Jahre", "achievableFitnessAge"),
+                Avg("vigorous_days_average", "Tage mit intensiver Aktivität je Woche", "Tage", "components.vigorousDaysAvg.value"),
+                Avg("vigorous_minutes_average", "Intensive Minuten je Woche", "min", "components.vigorousMinutesAvg.value"),
             ],
             (_, to) => $"/fitnessage-service/fitnessage/v2/{to}?fullHistoryScan=false",
             (type, root, _) => GarminParser.Days(

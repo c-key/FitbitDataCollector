@@ -14,6 +14,8 @@ internal sealed record LastRun(DateTimeOffset At, SyncOutcome? Outcome, DateTime
 internal sealed partial class Account(
     AccountFolder folder,
     HealthDatabase database,
+    IHealthArchive archive,
+    ISettingsStore settings,
     IHealthSource source,
     ISourceConnection connection,
     IRecordReader records,
@@ -43,7 +45,11 @@ internal sealed partial class Account(
     /// <summary>null, wenn die Quelle keine Beschreibung ihrer Felder zum Vergleich hat.</summary>
     public IFieldInspector? Inspector => source as IFieldInspector;
 
-    public IHealthQueries Queries { get; } = new SqliteHealthQueries(database);
+    public IHealthQueries Queries { get; } = new PersonalizedQueries(new SqliteHealthQueries(database), settings);
+
+    public IHealthArchive Archive => archive;
+
+    public ISettingsStore Settings => settings;
 
     public IRecordReader Records => records;
 
@@ -185,10 +191,10 @@ internal sealed partial class Account(
     {
         var outcomes = Queries.GetOutcomes();
         var errors = outcomes.Count(o => o.LastError is not null);
-        var metrics = Queries.GetMetrics();
-        var days = metrics.Count == 0
+        var fetched = Queries.GetSources().Where(s => !s.IsImported).ToList();
+        var days = fetched.Count == 0
             ? "noch keine Daten"
-            : $"Daten von {metrics.Min(m => m.FirstDay):yyyy-MM-dd} bis {metrics.Max(m => m.LastDay):yyyy-MM-dd}";
+            : $"Daten von {fetched.Min(s => s.FirstDay):yyyy-MM-dd} bis {fetched.Max(s => s.LastDay):yyyy-MM-dd}";
         return errors == 0 ? days : $"{days}, {errors} Datentypen mit Fehler";
     }
 

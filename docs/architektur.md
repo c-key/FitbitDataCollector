@@ -11,11 +11,13 @@ flowchart LR
     Google --> Http[Http: Anfragen, Wiederholung]
     Garmin --> Http
     Sqlite[Sqlite: Schreiben, Lesen] --> Core
+    Import[Import: Exportdateien von Apps] --> Core
     Web -. verdrahtet .-> Google
     Web -. verdrahtet .-> Garmin
     Web -- exportierte Datei --> Android[Android-App]
     Android --> HC[Health Connect]
     Web -. verdrahtet .-> Sqlite
+    Web -. verdrahtet .-> Import
 ```
 
 | Projekt | Aufgabe | Darf kennen |
@@ -23,6 +25,7 @@ flowchart LR
 | `src/Core` | Was wird wann abgerufen, Begriffe, Ports | nur .NET |
 | `src/Google` | Anmeldung, Katalog der Datentypen, Übersetzung der Antworten | Core, Http |
 | `src/Garmin` | Tausch des Schlüssels, Katalog der Datentypen, Übersetzung der Antworten | Core, Http |
+| `src/Import` | Erkennt und liest Exportdateien, ein Adapter je App | Core |
 | `src/Http` | Anfragen mit Token, Wiederholung, Lesen von JSON | Core |
 | `src/Sqlite` | Schema, Schreibseite, Leseseite | Core |
 | `src/Web` | HTTP, Konten, Zeitplan, Oberfläche | alle |
@@ -32,7 +35,7 @@ flowchart LR
 
 ## Ansätze und wie weit sie hier gehen
 
-**Ports und Adapter (hexagonale Architektur): ja.** Die Fitbit-API wurde abgeschaltet. Mit Ports trifft so etwas nur ein Projekt. Für `IHealthSource` gibt es drei Adapter: Google, Garmin und den Demo-Modus.
+**Ports und Adapter (hexagonale Architektur): ja.** Die Fitbit-API wurde abgeschaltet. Mit Ports trifft so etwas nur ein Projekt. Für `IHealthSource` gibt es drei Adapter: Google, Garmin und den Demo-Modus. Für `IHealthFileFormat` gibt es openScale, MediLog und Periodical.
 
 **CQRS: nur getrennte Schnittstellen.** `IHealthArchive` schreibt, `IHealthQueries` liest direkt das, was ein Diagramm braucht. Beide nutzen dieselbe Datenbank. Getrennte Datenbanken, Befehls-Bus und Event Sourcing würden hier nur Code kosten: Es gibt einen Schreiber und wenige Leser.
 
@@ -73,7 +76,36 @@ Google und Garmin speichern in dasselbe Schema. Der Adapter übersetzt beim Abru
 
 Schlaf und Training liegen zusätzlich im Original-JSON in `record`. Dieses JSON sieht je Quelle anders aus, `IRecordReader` übersetzt es beim Lesen. So geht nichts verloren, und ein Fehler in der Übersetzung lässt sich ohne neuen Abruf beheben.
 
-Ein Konto hat genau eine Quelle. Lägen zwei Quellen in einer Datenbank, müsste jede Summe entscheiden, welche Uhr gilt, sonst zählten Schritte doppelt.
+### Quelle je Wert
+
+Ein Konto ruft nur eine Quelle ab, dazu kommen importierte Dateien. Jede Zeile in `metric` gehört zu einer Quelle, der Schlüssel `weight` hat also eine Zeile für Garmin und eine für openScale. Abruf und Import ersetzen nur Werte ihrer eigenen Quelle.
+
+Summen über zwei Quellen gibt es nicht, sonst zählten Schritte doppelt. `v_metric` liefert je Schlüssel eine Quelle: die in `preference` gewählte, sonst die des Kontos, sonst einen Import. Quellen ohne Werte zählen nicht.
+
+### Eine weitere App anbinden
+
+1. In `src/Import` eine Klasse anlegen, die `IHealthFileFormat` umsetzt: Katalog der Messreihen, Erkennung am Inhalt, Übersetzung in `DataPoint`.
+2. Sie in `HealthFileImporter.BuiltIn` eintragen. Datenbank, Oberfläche und Einstellungen richten sich nach dem Katalog.
+3. Für vorhandene Messgrößen denselben Schlüssel mit derselben Bezeichnung und Einheit verwenden. Ein Test vergleicht alle Kataloge.
+4. Neue Messreihen in [messreihen.md](messreihen.md#aus-importierten-dateien) eintragen und einen Test mit einer erfundenen Datei schreiben.
+
+Eine Zyklus-App liefert `cycle_length_actual` am ersten Tag des Zyklus. Damit funktionieren die wählbaren Eisprung-Formeln ohne weiteren Code.
+
+Nachladbare Plug-in-Dateien gibt es absichtlich nicht. Fremder Code liefe mit Zugriff auf alle Gesundheitsdaten und gespeicherten Zugänge.
+
+### Formeln wirken beim Lesen
+
+`PersonalizedQueries` liegt vor `IHealthQueries` und rechnet BMI und Eisprung nach den Einstellungen des Kontos um. Die Datenbank behält die Werte der App, deshalb lässt sich jede Wahl zurücknehmen. Direkte SQL-Abfragen und der Export der Datenbank zeigen die gespeicherten Werte.
+
+| Auswahl | Rechnung | Herkunft |
+|---|---|---|
+| BMI üblich | Gewicht / Größe² | WHO |
+| BMI nach Trefethen | 1,3 · Gewicht / Größe^2,5 | [Vorschlag eines Mathematikers](https://people.maths.ox.ac.uk/trefethen/bmi.pdf), medizinisch nicht anerkannt |
+| Eisprung wie Periodical (Standard) | Zykluslänge minus 14, einstellbar in der App | entspricht der [Regel von Knaus](https://flexikon.doccheck.com/de/Kalendermethode) |
+| Eisprung mit eigenen Tagen | Zykluslänge minus eigene Zahl | |
+| Eisprung nach Zykluslänge | Abzug 8, 11, 12 oder 13 Tage, bei kurzen Zyklen weniger | [Bull et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6710244/), 612.613 Zyklen |
+
+Die Skalen der DGE folgen der [Übersicht von LADR](https://www.ladr.de/fuer-aerztinnen/fachinformationen/rechner-formeln/bmi-body-mass-index). Die Altersskala (NRC 1989) und die WHO-Werte für asiatische Bevölkerungen sind nur aus Sekundärquellen übernommen.
 
 ## Mehrere Konten
 

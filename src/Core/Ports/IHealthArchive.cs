@@ -2,7 +2,7 @@ using HealthDataCollector.Core.Domain;
 
 namespace HealthDataCollector.Core.Ports;
 
-/// <summary>Schreibseite des Speichers, nur der Abruf benutzt sie.</summary>
+/// <summary>Schreibseite des Speichers für Abruf und Import.</summary>
 public interface IHealthArchive
 {
     /// <summary>
@@ -10,6 +10,15 @@ public interface IHealthArchive
     /// damit das Archiv nichts verliert, wenn die Quelle alte Daten nicht mehr liefert.
     /// </summary>
     void ReplaceDays(DataType type, IReadOnlyList<DataPoint> points);
+
+    /// <summary>
+    /// Ersetzt die Messreihen aus einer Exportdatei vom ersten bis zum letzten Tag der Datei. So erzeugt ein zweiter Import
+    /// nichts doppelt, und in der App gelöschte Einträge verschwinden auch hier. Andere Quellen bleiben unverändert.
+    /// </summary>
+    void ReplaceImport(string source, IReadOnlyList<DataPoint> points);
+
+    /// <summary>Legt fest, welche Quelle Diagramme und Export zeigen, wenn es für eine Messreihe mehrere gibt.</summary>
+    void PreferSource(string metricKey, string source);
 
     DateOnly? GetLastDayWithData(DataType type);
 

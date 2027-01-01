@@ -24,13 +24,26 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
         return connection.Query(
             """
             SELECT m.key, m.label, m.unit, m.aggregation, m.group_name, r.first, r.last,
-                   CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END
-            FROM metric m
+                   CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END, m.source
+            FROM v_metric m
             JOIN (SELECT metric_id, min(day) AS first, max(day) AS last FROM daily GROUP BY metric_id) r ON r.metric_id = m.id
             JOIN daily d ON d.metric_id = m.id AND d.day = r.last
             ORDER BY m.id
             """,
-            r => new MetricOverview(ReadMetric(r), r.GetString(4), r.GetString(5).ToDay(), r.GetString(6).ToDay(), r.GetDouble(7)));
+            r => new MetricOverview(
+                ReadMetric(r), r.GetString(4), r.GetString(8), r.GetString(5).ToDay(), r.GetString(6).ToDay(), r.GetDouble(7)));
+    }
+
+    public IReadOnlyList<MetricSource> GetSources()
+    {
+        using var connection = database.Open();
+        return connection.Query(
+            """
+            SELECT m.key, m.source, m.imported, min(d.day), max(d.day)
+            FROM metric m JOIN daily d ON d.metric_id = m.id
+            GROUP BY m.id ORDER BY m.imported, m.id
+            """,
+            r => new MetricSource(r.GetString(0), r.GetString(1), r.GetBoolean(2), r.GetString(3).ToDay(), r.GetString(4).ToDay()));
     }
 
     public Series? GetSeries(string metricKey, DateTime localFrom, DateTime localTo, int maxPoints)
@@ -77,7 +90,7 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
         using var command = connection.Command(
             """
             SELECT local_ts, offset_min, value FROM sample
-            WHERE metric_id = (SELECT id FROM metric WHERE key = $key) AND local_ts >= $from AND local_ts < $to
+            WHERE metric_id = (SELECT id FROM v_metric WHERE key = $key) AND local_ts >= $from AND local_ts < $to
             ORDER BY local_ts, seq
             """,
             null,
@@ -169,7 +182,7 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
     private static (long Id, Metric Metric)? FindMetric(SqliteConnection connection, string key)
     {
         var rows = connection.Query(
-            "SELECT key, label, unit, aggregation, id FROM metric WHERE key = $key",
+            "SELECT key, label, unit, aggregation, id FROM v_metric WHERE key = $key",
             r => (r.GetInt64(4), ReadMetric(r)),
             ("$key", key));
         return rows.Count == 0 ? null : rows[0];

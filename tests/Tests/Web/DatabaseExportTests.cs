@@ -100,7 +100,7 @@ public class DatabaseExportTests
     public void Copy_contains_values_from_the_log_and_sessions_in_utc()
     {
         using var directory = new TemporaryDirectory();
-        using var database = new HealthDatabase(Path.Combine(directory.Path, "health.db"), [Steps, Sleep, Exercise]);
+        using var database = new HealthDatabase(Path.Combine(directory.Path, "health.db"), new SourceCatalog("Garmin", [Steps, Sleep, Exercise]));
         var archive = new SqliteHealthArchive(database);
         archive.ReplaceDays(Steps, [new DataPoint(Evening, Evening, Evening, 120, null, [new MetricValue("steps", 42)], null)]);
         archive.ReplaceDays(Sleep, [Session("schlaf"), Session("unlesbar")]);

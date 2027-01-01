@@ -532,6 +532,7 @@
           "HealthDataCollector.Core": "[1.0.0, )",
           "HealthDataCollector.Garmin": "[1.0.0, )",
           "HealthDataCollector.Google": "[1.0.0, )",
+          "HealthDataCollector.Import": "[1.0.0, )",
           "HealthDataCollector.Sqlite": "[1.0.0, )",
           "SharpZipLib": "[1.4.2, )"
         }
@@ -557,6 +558,13 @@
         "type": "Project",
         "dependencies": {
           "HealthDataCollector.Core": "[1.0.0, )"
+        }
+      },
+      "healthdatacollector.import": {
+        "type": "Project",
+        "dependencies": {
+          "HealthDataCollector.Core": "[1.0.0, )",
+          "SharpZipLib": "[1.4.2, )"
         }
       },
       "healthdatacollector.sqlite": {

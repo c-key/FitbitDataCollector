@@ -20,7 +20,10 @@ public sealed class GoogleHealthSource(HttpClient http, AccessTokenProvider toke
 
     private readonly HealthApiClient _api = new(http, tokens, time, "error.message");
 
-    public IReadOnlyList<DataType> DataTypes { get; } = [.. GoogleDataTypeCatalog.All.Select(t => t.ToDomain())];
+    /// <summary>Was Google liefern kann, auch ohne Konto.</summary>
+    public static IReadOnlyList<DataType> Catalog { get; } = [.. GoogleDataTypeCatalog.All.Select(t => t.ToDomain())];
+
+    public IReadOnlyList<DataType> DataTypes => Catalog;
 
     public Task<IReadOnlyList<DataType>> GetGrantedTypesAsync(CancellationToken cancellationToken)
     {

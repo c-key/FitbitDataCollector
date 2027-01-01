@@ -119,13 +119,76 @@ public sealed class HealthDatabase : IDisposable
                d.min, d.max, d.n, d.cadence_seconds
         FROM daily d JOIN metric m ON m.id = d.metric_id;
         """,
+
+        // Gewicht kann von der Uhr und aus einer App kommen. Jede Quelle hat eine eigene Zeile in metric,
+        // die Werte bleiben unverändert, weil metric_id die Quelle mit angibt.
+        """
+        DROP VIEW v_sample;
+        DROP VIEW v_daily;
+
+        -- source '' bekommt beim Öffnen den Namen der Kontoquelle.
+        CREATE TABLE metric_new (
+            id          INTEGER PRIMARY KEY,
+            key         TEXT NOT NULL,
+            source      TEXT NOT NULL,
+            imported    INTEGER NOT NULL,
+            data_type   TEXT NOT NULL,
+            label       TEXT NOT NULL,
+            unit        TEXT NOT NULL,
+            aggregation TEXT NOT NULL CHECK (aggregation IN ('Average', 'Sum')),
+            group_name  TEXT NOT NULL,
+            UNIQUE (key, source)
+        ) STRICT;
+        INSERT INTO metric_new (id, key, source, imported, data_type, label, unit, aggregation, group_name)
+        SELECT id, key, '', 0, data_type, label, unit, aggregation, group_name FROM metric;
+        DROP TABLE metric;
+        ALTER TABLE metric_new RENAME TO metric;
+
+        -- Welche Quelle das Diagramm zeigt, wenn es mehrere gibt.
+        CREATE TABLE preference (
+            metric_key TEXT PRIMARY KEY,
+            source     TEXT NOT NULL
+        ) STRICT, WITHOUT ROWID;
+
+        -- Persönliche Angaben für die Auswertung, als JSON.
+        CREATE TABLE setting (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        ) STRICT, WITHOUT ROWID;
+
+        -- Je Schlüssel eine Zeile: die gewünschte Quelle, sonst die des Kontos, sonst der älteste Import. Quellen ohne Werte zählen nicht.
+        CREATE VIEW v_metric AS
+        SELECT m.id, m.key, m.source, m.data_type, m.label, m.unit, m.aggregation, m.group_name
+        FROM metric m
+        WHERE m.id = (
+            SELECT c.id FROM metric c LEFT JOIN preference p ON p.metric_key = c.key
+            WHERE c.key = m.key
+            ORDER BY EXISTS (SELECT 1 FROM daily WHERE metric_id = c.id) DESC, c.source IS p.source DESC, c.imported, c.id
+            LIMIT 1);
+
+        CREATE VIEW v_sample AS
+        SELECT m.key AS metric, m.unit,
+               datetime(s.local_ts, 'unixepoch') AS local_time,
+               datetime(s.local_ts - s.offset_min * 60, 'unixepoch') AS utc_time,
+               s.value, m.source
+        FROM sample s JOIN metric m ON m.id = s.metric_id;
+
+        CREATE VIEW v_daily AS
+        SELECT m.key AS metric, m.unit, d.day,
+               CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END AS value,
+               d.min, d.max, d.n, d.cadence_seconds, m.source
+        FROM daily d JOIN metric m ON m.id = d.metric_id;
+        """,
     ];
 
     private readonly string _connectionString;
 
-    public HealthDatabase(string path, IReadOnlyList<DataType> dataTypes)
+    /// <param name="account">Die Quelle des Kontos.</param>
+    /// <param name="imports">Apps, deren Exportdateien dazukommen können.</param>
+    public HealthDatabase(string path, SourceCatalog account, params IReadOnlyList<SourceCatalog> imports)
     {
-        ArgumentNullException.ThrowIfNull(dataTypes);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(imports);
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path,
@@ -136,7 +199,12 @@ public sealed class HealthDatabase : IDisposable
         using var connection = Open();
         connection.Execute("PRAGMA journal_mode = WAL");
         Migrate(connection);
-        SaveCatalog(connection, dataTypes);
+        connection.Execute("UPDATE metric SET source = $source WHERE source = ''", null, ("$source", account.Source));
+        SaveCatalog(connection, account, imported: false);
+        foreach (var import in imports)
+        {
+            SaveCatalog(connection, import, imported: true);
+        }
     }
 
     /// <summary>Schließt die vorgehaltenen Verbindungen, damit sich die Datei verschieben oder löschen lässt.</summary>
@@ -163,6 +231,13 @@ public sealed class HealthDatabase : IDisposable
                 $"Die Datenbank hat Schema {version}, diese Programmversion kennt nur {Migrations.Length}. Bitte das Programm aktualisieren.");
         }
 
+        if (version == Migrations.Length)
+        {
+            return;
+        }
+
+        // Mit Fremdschlüsseln lässt sich eine Tabelle nicht neu aufbauen, auf die andere verweisen. In einer Transaktion wirkt der Schalter nicht.
+        connection.Execute("PRAGMA foreign_keys = OFF");
         for (; version < Migrations.Length; version++)
         {
             using var transaction = connection.BeginTransaction();
@@ -170,36 +245,41 @@ public sealed class HealthDatabase : IDisposable
             connection.Execute($"PRAGMA user_version = {version + 1}", transaction);
             transaction.Commit();
         }
+
+        connection.Execute("PRAGMA foreign_keys = ON");
     }
 
     /// <summary>
     /// Kommt zu einem Datentyp eine Messreihe dazu, fehlen ihr die schon abgerufenen Tage.
     /// Deshalb beginnt der Abruf dieses Datentyps von vorn. Die gespeicherten Werte bleiben stehen, bis neue sie ersetzen.
     /// </summary>
-    private static void SaveCatalog(SqliteConnection connection, IReadOnlyList<DataType> dataTypes)
+    private static void SaveCatalog(SqliteConnection connection, SourceCatalog catalog, bool imported)
     {
         using var transaction = connection.BeginTransaction();
-        foreach (var type in dataTypes)
+        foreach (var type in catalog.DataTypes)
         {
             foreach (var metric in type.Metrics)
             {
                 connection.Execute(
                     """
                     UPDATE sync_state SET from_day = NULL, until_day = NULL
-                    WHERE data_type = $type AND NOT EXISTS (SELECT 1 FROM metric WHERE key = $key AND data_type = $type)
+                    WHERE data_type = $type AND NOT EXISTS (SELECT 1 FROM metric WHERE key = $key AND source = $source AND data_type = $type)
                     """,
                     transaction,
+                    ("$source", catalog.Source),
                     ("$type", type.Id),
                     ("$key", metric.Key));
                 connection.Execute(
                     """
-                    INSERT INTO metric (key, data_type, label, unit, aggregation, group_name)
-                    VALUES ($key, $type, $label, $unit, $aggregation, $group)
-                    ON CONFLICT (key) DO UPDATE SET data_type = excluded.data_type, label = excluded.label,
+                    INSERT INTO metric (key, source, imported, data_type, label, unit, aggregation, group_name)
+                    VALUES ($key, $source, $imported, $type, $label, $unit, $aggregation, $group)
+                    ON CONFLICT (key, source) DO UPDATE SET data_type = excluded.data_type, label = excluded.label,
                         unit = excluded.unit, aggregation = excluded.aggregation, group_name = excluded.group_name
                     """,
                     transaction,
                     ("$key", metric.Key),
+                    ("$source", catalog.Source),
+                    ("$imported", imported ? 1 : 0),
                     ("$type", type.Id),
                     ("$label", metric.Label),
                     ("$unit", metric.Unit),

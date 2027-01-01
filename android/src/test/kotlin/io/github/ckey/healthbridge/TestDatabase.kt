@@ -31,6 +31,17 @@ class TestDatabase(val file: File, private val isExport: Boolean = true) {
         }
     }
 
+    /** Wie ab Schema 4: Das Gewicht kommt aus zwei Quellen, gewählt ist die zweite. */
+    fun chooseSecondScale() {
+        run("CREATE TABLE source_metric (id INTEGER PRIMARY KEY, key TEXT NOT NULL) STRICT")
+        run("INSERT INTO source_metric VALUES (1, 'steps'), (2, 'weight'), (3, 'weight')")
+        run("DROP TABLE metric")
+        run("ALTER TABLE source_metric RENAME TO metric")
+        run("CREATE VIEW v_metric AS SELECT id, key FROM metric WHERE id <> 2")
+    }
+
+    fun secondWeight(time: String, value: Int) = sample(3, time, value)
+
     fun steps(time: String, value: Int) = sample(1, time, value)
 
     fun weight(time: String, value: Int) = sample(2, time, value)

@@ -19,7 +19,10 @@ public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider toke
 
     private readonly HealthApiClient _api = new(http, tokens, time, "message", MinInterval);
 
-    public IReadOnlyList<DataType> DataTypes { get; } = [.. GarminDataTypeCatalog.All.Select(t => t.ToDomain())];
+    /// <summary>Was Garmin liefern kann, auch ohne Konto.</summary>
+    public static IReadOnlyList<DataType> Catalog { get; } = [.. GarminDataTypeCatalog.All.Select(t => t.ToDomain())];
+
+    public IReadOnlyList<DataType> DataTypes => Catalog;
 
     /// <summary>Ein Schlüssel gilt immer für alle Datentypen.</summary>
     public Task<IReadOnlyList<DataType>> GetGrantedTypesAsync(CancellationToken cancellationToken) =>

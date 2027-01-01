@@ -5,7 +5,11 @@ namespace HealthDataCollector.Core.Ports;
 /// <summary>Leseseite des Speichers, zugeschnitten auf Diagramme und Export.</summary>
 public interface IHealthQueries
 {
+    /// <summary>Alle Messreihen mit Daten. Gibt es mehrere Quellen, gelten die Angaben für die gewählte.</summary>
     IReadOnlyList<MetricOverview> GetMetrics();
+
+    /// <summary>Jede Quelle jeder Messreihe mit Daten.</summary>
+    IReadOnlyList<MetricSource> GetSources();
 
     /// <returns>null bei unbekannter Messreihe.</returns>
     Series? GetSeries(string metricKey, DateTime localFrom, DateTime localTo, int maxPoints);
@@ -23,7 +27,10 @@ public interface IHealthQueries
     IReadOnlyList<Cadence> GetCadences();
 }
 
-public sealed record MetricOverview(Metric Metric, string Group, DateOnly FirstDay, DateOnly LastDay, double LastDayValue);
+public sealed record MetricOverview(Metric Metric, string Group, string Source, DateOnly FirstDay, DateOnly LastDay, double LastDayValue);
+
+/// <param name="IsImported">Kommt aus einer Exportdatei, nicht aus dem Abruf.</param>
+public sealed record MetricSource(string MetricKey, string Source, bool IsImported, DateOnly FirstDay, DateOnly LastDay);
 
 /// <summary>Verdichtete Messreihe. Bei <see cref="Aggregation.Sum"/> steht in Value die Summe, sonst der Mittelwert.</summary>
 /// <param name="BucketSeconds">Breite eines Punkts, 86400 heißt Tageswerte.</param>

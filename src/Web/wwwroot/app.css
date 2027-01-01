@@ -19,6 +19,14 @@
   --band: #0f766e33;
   --grid: #e3e8ea;
   --muted: #5c686e;
+  --limit-high: #d92d20;
+  --limit-low: #2563eb;
+  --warning: #d97706;
+  --zone-1: #94a3b8;
+  --zone-2: #3b82f6;
+  --zone-3: #22a06b;
+  --zone-4: #f59e0b;
+  --zone-5: #dc2626;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,6 +35,14 @@
     --band: #3fbfb333;
     --grid: #2c3439;
     --muted: #9daab0;
+    --limit-high: #ff7a6b;
+    --limit-low: #7aa2ff;
+    --warning: #f5b544;
+    --zone-1: #a3b1c4;
+    --zone-2: #6ba4ff;
+    --zone-3: #4cc38a;
+    --zone-4: #ffc14d;
+    --zone-5: #ff6b60;
   }
 }
 
@@ -107,14 +123,16 @@ progress { display: block; width: 100%; margin: 8px 0; accent-color: var(--accen
 @media (prefers-reduced-motion: reduce) { .busy::before { animation-duration: 4s; } }
 summary { cursor: pointer; }
 
-#metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
-#metrics label { display: block; }
+#metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; margin-top: 10px; }
+#metrics label { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 8px; padding: 2px 0; }
+#metrics small { text-align: right; font-variant-numeric: tabular-nums; }
 fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
 
 #charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 14px; }
 .chart { min-width: 0; }
 .chart-head { min-height: 26px; }
 .chart-head a { margin-left: auto; }
+.chart-head select { padding: 1px 6px; font-size: .85rem; }
 .readout { font-variant-numeric: tabular-nums; }
 .plot { overflow: hidden; }
 .plot .u-over { touch-action: pan-y; }
@@ -157,3 +175,14 @@ dialog pre, dialog code, #fields-result { overflow-wrap: anywhere; white-space: 
 #facts dt { color: var(--muted); }
 #facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 #hints { padding-left: 20px; }
+
+.settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.settings p, .settings dl { max-width: 80ch; }
+.settings dt { font-weight: 600; margin-top: 8px; }
+.settings dd { margin: 0; }
+.fields { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 10px 0; }
+.fields label { display: grid; gap: 4px; }
+.settings input[type="number"] { width: 7em; }
+.high { color: var(--limit-high); }
+.low { color: var(--limit-low); }
+.warning { color: var(--warning); }

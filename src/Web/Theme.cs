@@ -32,6 +32,14 @@ internal static partial class Theme
         ["rem"] = "--rem",
         ["awake"] = "--awake",
         ["asleep"] = "--asleep",
+        ["limitHigh"] = "--limit-high",
+        ["limitLow"] = "--limit-low",
+        ["warning"] = "--warning",
+        ["zone1"] = "--zone-1",
+        ["zone2"] = "--zone-2",
+        ["zone3"] = "--zone-3",
+        ["zone4"] = "--zone-4",
+        ["zone5"] = "--zone-5",
     };
 
     /// <summary>Die Anmeldeseite braucht die Farben schon vor der Anmeldung.</summary>

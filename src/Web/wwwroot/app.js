@@ -1,5 +1,6 @@
-import { post, remove, request } from './api.js';
+import { post, put, remove, request } from './api.js';
 import { createChart } from './charts.js';
+import { openImport } from './import.js';
 import { renderSleep } from './sleep.js';
 import { DAY, date, dateTime, duration, endOfToday, isoDate, number, startOfDay, valueWithUnit } from './time.js';
 
@@ -175,16 +176,42 @@ function renderMetricPicker() {
   const groups = Map.groupBy(state.metrics, m => m.group);
   byId('metrics').replaceChildren(...[...groups].map(([group, metrics]) => element('fieldset', {},
     element('legend', { textContent: group }),
-    ...metrics.map(metric => element('label', {},
+    ...metrics.map(metric => element('label', { title: describeOrigin(metric) },
       element('input', {
         type: 'checkbox',
         value: metric.key,
         checked: selected.has(metric.key),
         onchange: guarded(saveSelection),
       }),
-      ` ${metric.label} `,
-      ...(metric.beta ? [betaBadge(), ' '] : []),
-      element('small', { textContent: `zuletzt ${valueWithUnit(metric.lastDayValue, metric.unit)}, seit ${day(metric.firstDay)}` }))))));
+      element('span', {}, metric.label, ...(metric.beta ? [' ', betaBadge()] : [])),
+      element('small', { textContent: valueWithUnit(metric.lastDayValue, metric.unit) }))))));
+}
+
+const describeOrigin = ({ source, firstDay, lastDay }) => `${source}, seit ${day(firstDay)}, zuletzt am ${day(lastDay)}`;
+
+/** Nur bei mehreren Quellen gibt es etwas zu wählen. Ein Diagramm mischt nie Werte zweier Geräte. */
+function sourceChoice(metric) {
+  if (!metric) {
+    return [];
+  }
+
+  if (metric.sources.length < 2) {
+    return metric.sources.some(s => s.isImported) ? [element('span', { className: 'badge', textContent: metric.source })] : [];
+  }
+
+  const select = element('select', {
+    ariaLabel: `Quelle für ${metric.label}`,
+    onchange: guarded(async () => {
+      await put(accountPath(`metrics/${encodeURIComponent(metric.key)}/source`), { source: select.value });
+      await reload();
+    }),
+  }, ...metric.sources.map(s => element('option', { value: s.source, textContent: s.source, selected: s.source === metric.source })));
+  return [select];
+}
+
+async function reload() {
+  await loadMetrics();
+  await loadData();
 }
 
 function saveSelection() {
@@ -233,12 +260,14 @@ function renderCharts(allSeries) {
   const { from, to } = state.range;
   const days = `from=${isoDate(from)}&to=${isoDate(startOfDay(to - 1) + DAY)}`;
   const cards = allSeries.map(series => {
+    const metric = state.metrics.find(m => m.key === series.key);
     const readout = element('span', { className: 'readout' });
     const plot = element('div', { className: 'plot' });
     const card = element('article', { className: 'panel chart' },
       element('div', { className: 'chart-head' },
         element('h2', { textContent: series.label }),
-        ...(state.metrics.find(m => m.key === series.key)?.beta ? [betaBadge()] : []),
+        ...(metric?.beta ? [betaBadge()] : []),
+        ...sourceChoice(metric),
         element('span', { className: 'unit', textContent: `${unitText(series)} ${bucketText(series)}` }),
         readout,
         element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}`), textContent: 'CSV' })),
@@ -457,6 +486,7 @@ async function openAccount(id) {
   byId('coverage').textContent = '';
   localStorage.setItem('account', id);
   byId('account').value = id;
+  byId('settings').href = `/settings.html?account=${encodeURIComponent(id)}`;
   byId('database').href = `/database.html?account=${encodeURIComponent(id)}`;
   await loadMetrics();
   await loadData();
@@ -470,6 +500,8 @@ function renderAccounts() {
   byId('add-account').hidden = demo || !isAdmin;
   byId('access').hidden = !hasPassword || accounts.length === 0;
   byId('access').textContent = isAdmin ? 'Zugang' : 'Passwort ändern';
+  byId('import').hidden = accounts.length === 0;
+  byId('settings').hidden = accounts.length === 0;
   byId('export').hidden = accounts.length === 0;
   byId('database').hidden = accounts.length === 0;
   byId('logout').hidden = !hasPassword;
@@ -620,6 +652,7 @@ byId('access').addEventListener('click', openAccess);
 byId('access-form').addEventListener('submit', changeAccess(path => post(path, { password: byId('access-password').value })));
 byId('access-remove').addEventListener('click', changeAccess(remove));
 byId('access-cancel').addEventListener('click', () => byId('access-dialog').close());
+byId('import').addEventListener('click', () => openImport(accountPath('import'), guarded(reload)));
 byId('export').addEventListener('click', () => {
   byId('export-form').reset();
   byId('export-form').action = accountPath('database');

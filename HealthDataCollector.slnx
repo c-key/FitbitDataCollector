@@ -12,6 +12,9 @@
   <Folder Name="/src/Http/">
     <Project Path="src/Http/HealthDataCollector.Http.csproj" />
   </Folder>
+  <Folder Name="/src/Import/">
+    <Project Path="src/Import/HealthDataCollector.Import.csproj" />
+  </Folder>
   <Folder Name="/src/Sqlite/">
     <Project Path="src/Sqlite/HealthDataCollector.Sqlite.csproj" />
   </Folder>

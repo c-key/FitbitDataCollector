@@ -1,6 +1,6 @@
 # Messreihen
 
-Google liefert 147 Messreihen, Garmin 237. Die Spalten „Google“ und „Garmin“ nennen den Datentyp, aus dem eine Messreihe kommt. Was ein Konto davon hat, hängt vom Gerät ab.
+Google liefert 147 Messreihen, Garmin 242. Dazu kommen Messreihen aus importierten Dateien, sie stehen in der zweiten Tabelle. Die Spalten „Google“ und „Garmin“ nennen den Datentyp, aus dem eine Messreihe kommt. Was ein Konto davon hat, hängt vom Gerät ab.
 
 | Schlüssel | Bezeichnung | Einheit | Google | Garmin |
 |---|---|---|---|---|
@@ -185,6 +185,9 @@ Google liefert 147 Messreihen, Garmin 237. Die Spalten „Google“ und „Garmi
 | `hrv_balanced_to` | HRV ausgeglichen bis | ms |  | `daily-heart-rate-variability` |
 | `sleep_unmeasurable` | Schlaf ohne Messung | min |  | `sleep` |
 | `sleep_score` | Schlafwert | von 100 |  | `sleep` |
+| `sleep_deep_share` | Anteil Tiefschlaf | % |  | `sleep` |
+| `sleep_light_share` | Anteil Leichtschlaf | % |  | `sleep` |
+| `sleep_rem_share` | Anteil REM-Schlaf | % |  | `sleep` |
 | `respiratory_rate_sleep_min` | Niedrigste Atemfrequenz im Schlaf | 1/min |  | `sleep` |
 | `respiratory_rate_sleep_max` | Höchste Atemfrequenz im Schlaf | 1/min |  | `sleep` |
 | `heart_rate_sleep` | Puls im Schlaf | bpm |  | `sleep` |
@@ -285,6 +288,8 @@ Google liefert 147 Messreihen, Garmin 237. Die Spalten „Google“ und „Garmi
 | `vo2_max_rowing` | VO2max beim Rudern | ml/kg/min |  | `max-metrics` |
 | `fitness_age` | Fitnessalter | Jahre |  | `fitness-age` |
 | `fitness_age_achievable` | Erreichbares Fitnessalter | Jahre |  | `fitness-age` |
+| `vigorous_days_average` | Tage mit intensiver Aktivität je Woche | Tage |  | `fitness-age` |
+| `vigorous_minutes_average` | Intensive Minuten je Woche | min |  | `fitness-age` |
 | `snapshot_heart_rate` | Puls im Health Snapshot | bpm |  | `wellness-activity` |
 | `snapshot_hrv` | HRV im Health Snapshot | ms |  | `wellness-activity` |
 | `snapshot_hrv_sdrr` | HRV im Health Snapshot (SDRR) | ms |  | `wellness-activity` |
@@ -361,3 +366,39 @@ Geprüft gegen die maschinenlesbaren Beschreibungen beider Schnittstellen (Googl
 
 - Schlafbedarf (`sleep_need`): Der Collector liest Minuten, Werte über 1440 als Sekunden.
 - Ausdauerreserve, Anstrengung, Befinden und die Anteile von links und rechts: Der Collector nimmt Prozent oder Punkte von 100 an.
+
+## Aus importierten Dateien
+
+Gleiche Schlüssel wie oben bedeuten dieselbe Messgröße aus einer weiteren Quelle. Welche das Diagramm zeigt, wählst du dort.
+
+| Schlüssel | Bezeichnung | Einheit | App |
+|---|---|---|---|
+| `weight` | Gewicht | kg | openScale, MediLog |
+| `bmi` | BMI | kg/m² | openScale |
+| `body_fat` | Körperfett | % | openScale, MediLog |
+| `body_water` | Körperwasser | % | openScale |
+| `muscle_mass` | Muskelmasse | kg | openScale |
+| `bone_mass` | Knochenmasse | kg | openScale |
+| `visceral_fat` | Viszeralfett | Stufe | openScale |
+| `lean_mass` | Fettfreie Masse | kg | openScale |
+| `body_protein` | Körpereiweiß | % | openScale |
+| `basal_metabolic_rate` | Grundumsatz | kcal | openScale |
+| `waist_circumference` | Taillenumfang | cm | openScale |
+| `hip_circumference` | Hüftumfang | cm | openScale |
+| `chest_circumference` | Brustumfang | cm | openScale |
+| `thigh_circumference` | Oberschenkelumfang | cm | openScale |
+| `biceps_circumference` | Bizepsumfang | cm | openScale |
+| `neck_circumference` | Halsumfang | cm | openScale |
+| `heart_rate` | Puls | bpm | openScale, MediLog |
+| `blood_pressure_systolic` | Blutdruck systolisch | mmHg | MediLog |
+| `blood_pressure_diastolic` | Blutdruck diastolisch | mmHg | MediLog |
+| `blood_pressure_pulse` | Puls beim Blutdruckmessen | bpm | MediLog |
+| `blood_pressure_arrhythmia` | Blutdruckmessungen mit unregelmäßigem Herzschlag | Anzahl | MediLog |
+| `blood_glucose` | Blutzucker | mg/dl | MediLog |
+| `blood_ketones` | Ketone im Blut | mmol/l | MediLog |
+| `body_temperature` | Körpertemperatur | °C | MediLog |
+| `spo2` | SpO2 im Verlauf | % | MediLog |
+| `hydration` | Trinkmenge | ml | MediLog |
+| `ovulation_calculated` | Eisprung, berechnet für Zyklustag | Tag | Periodical |
+| `cycle_length_actual` | Zykluslänge | Tage | Periodical |
+| `period_intensity` | Stärke der Blutung | von 4 | Periodical |

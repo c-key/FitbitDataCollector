@@ -49,6 +49,68 @@ function insertGaps(series) {
   return result;
 }
 
+/** Der Wert in Worten, denn Farben allein sieht nicht jeder. */
+function describeLimit({ limits: { low, lowWarning, highWarning, high }, zones }, value) {
+  if (high != null && value >= high) {
+    return ', an oder über der oberen Grenze';
+  }
+
+  if (low != null && value < low) {
+    return ', unter der unteren Grenze';
+  }
+
+  if ((highWarning != null && value >= highWarning) || (lowWarning != null && value < lowWarning)) {
+    return ', im Warnbereich';
+  }
+
+  const zone = zones.findLastIndex(start => value >= start) + 1;
+  return zone > 0 ? `, Zone ${zone}` : '';
+}
+
+/** Eine Tagesgrenze passt nicht zur Summe einer Stunde. */
+const hasLimits = series => series.aggregation !== 'Sum' || series.bucketSeconds >= DAY;
+
+/** Farbige Flächen hinter den Werten: Pulszonen, Warnbereiche und was jenseits der Grenzen liegt. */
+function drawLimits(plot, { limits: { low, lowWarning, highWarning, high }, zones }) {
+  const { ctx, bbox } = plot;
+  const { min, max } = plot.scales.y;
+  const y = value => plot.valToPos(Math.min(Math.max(value, min), max), 'y', true);
+  const fill = (from, to, name) => {
+    if (from < to && from < max && to > min) {
+      ctx.fillStyle = color(name);
+      ctx.fillRect(bbox.left, y(to), bbox.width, y(from) - y(to));
+    }
+  };
+  const line = (value, name) => {
+    if (value != null && value >= min && value <= max) {
+      ctx.fillStyle = color(name);
+      ctx.fillRect(bbox.left, y(value), bbox.width, Math.max(devicePixelRatio, 1));
+    }
+  };
+
+  ctx.save();
+  ctx.globalAlpha = 0.14;
+  zones.forEach((start, index) => fill(start, zones[index + 1] ?? Infinity, `--zone-${index + 1}`));
+  fill(high ?? Infinity, Infinity, '--limit-high');
+  fill(highWarning ?? Infinity, high ?? Infinity, '--warning');
+  fill(low ?? -Infinity, lowWarning ?? -Infinity, '--warning');
+  fill(-Infinity, low ?? -Infinity, '--limit-low');
+  ctx.globalAlpha = 0.8;
+  line(high, '--limit-high');
+  line(low, '--limit-low');
+  ctx.globalAlpha = 0.5;
+  line(highWarning, '--warning');
+  line(lowWarning, '--warning');
+  ctx.restore();
+}
+
+/** Nimmt nahe Grenzen in die Achse auf. Ferne würden die Werte zu einer flachen Linie zusammendrücken. */
+function includeLimits(min, max, { low, lowWarning, highWarning, high }) {
+  const reach = Math.max(max - min, Math.abs(max) * 0.05);
+  const near = [low, lowWarning, highWarning, high].filter(v => v != null && v >= min - reach && v <= max + reach);
+  return [Math.min(min, ...near), Math.max(max, ...near)];
+}
+
 function describe(series, index, data) {
   const value = index == null ? null : data[1][index];
   if (value == null) {
@@ -60,7 +122,7 @@ function describe(series, index, data) {
   const spread = series.aggregation === 'Average' && data[2][index] !== data[3][index]
     ? ` (${valueWithUnit(data[2][index], series.unit)} bis ${valueWithUnit(data[3][index], series.unit)})`
     : '';
-  return `${when}: ${valueWithUnit(value, series.unit)}${spread}`;
+  return `${when}: ${valueWithUnit(value, series.unit)}${spread}${hasLimits(series) ? describeLimit(series, value) : ''}`;
 }
 
 /**
@@ -148,7 +210,7 @@ export function createChart(container, readout, series, range, { onZoom, onPrevi
     },
     scales: {
       x: { range: () => [visible.from, visible.to] },
-      y: { range: (u, min, max) => (min == null ? [0, 1] : isSum ? [0, max * 1.08 || 1] : padded(min, max)) },
+      y: { range: (u, min, max) => (min == null ? [0, 1] : isSum ? [0, max * 1.08 || 1] : padded(...includeLimits(min, max, series.limits))) },
     },
     axes: [
       { ...axis, size: 32, values: axisLabels },
@@ -162,6 +224,7 @@ export function createChart(container, readout, series, range, { onZoom, onPrevi
     series: [{}, value, hidden, hidden],
     bands: isSum ? [] : [{ series: [3, 2], fill: color('--band') }],
     hooks: {
+      drawClear: [u => hasLimits(series) && drawLimits(u, series)],
       setCursor: [u => { readout.textContent = describe(series, u.cursor.left < 0 ? null : u.cursor.idx, data); }],
       setSelect: [u => {
         const { left, width } = u.select;

@@ -104,7 +104,7 @@ public class DatabaseStorageTests
 
     private static HealthDatabase Fill(TemporaryDirectory directory)
     {
-        var database = new HealthDatabase(Path.Combine(directory.Path, "health.db"), [Steps, Sleep]);
+        var database = new HealthDatabase(Path.Combine(directory.Path, "health.db"), new SourceCatalog("Google", [Steps, Sleep]));
         var archive = new SqliteHealthArchive(database);
         archive.ReplaceDays(Steps, [.. Values(Day), .. Values(Day.AddDays(9))]);
         archive.ReplaceDays(Sleep, [new DataPoint(Day, Day, Day.AddHours(8), 120, "nacht", [], "{}")]);

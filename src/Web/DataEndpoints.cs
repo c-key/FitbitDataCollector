@@ -120,26 +120,30 @@ internal static class DataEndpoints
     private static object GetMetrics(Account account)
     {
         var beta = account.Source.DataTypes.Where(t => t.IsBeta).SelectMany(t => t.Metrics).Select(m => m.Key).ToHashSet();
+        var sources = account.Queries.GetSources().ToLookup(s => s.MetricKey);
         return account.Queries.GetMetrics().Select(m => new
         {
             m.Metric.Key,
             m.Metric.Label,
             m.Metric.Unit,
             m.Group,
-            Beta = beta.Contains(m.Metric.Key),
+            Beta = m.Source == account.Kind.ToString() && beta.Contains(m.Metric.Key),
+            m.Source,
+            Sources = sources[m.Metric.Key].Select(s => new { s.Source, s.IsImported, s.FirstDay, s.LastDay }),
             m.FirstDay,
             m.LastDay,
             m.LastDayValue,
         });
     }
 
-    private static IResult GetSeries(Account account, string metric, long from, long to, int? points)
+    private static IResult GetSeries(Account account, ChartLimits limits, string metric, long from, long to, int? points)
     {
         if (!TryGetRange(from, to, out _))
         {
             return InvalidRange();
         }
 
+        var settings = account.Settings.Load();
         var series = account.Queries.GetSeries(metric, FromSeconds(from), FromSeconds(to), Math.Clamp(points ?? 800, 10, 5000));
         return series is null
             ? Results.NotFound()
@@ -150,6 +154,8 @@ internal static class DataEndpoints
                 series.Metric.Unit,
                 Aggregation = series.Metric.Aggregation.ToString(),
                 series.BucketSeconds,
+                Limits = limits.For(metric, settings),
+                Zones = limits.ZonesFor(metric, settings),
                 Time = series.Points.Select(p => ToSeconds(p.LocalTime)),
                 Value = series.Points.Select(p => Math.Round(p.Value, 3)),
                 Min = series.Points.Select(p => Math.Round(p.Min, 3)),
