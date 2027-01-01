@@ -28,6 +28,11 @@ internal sealed record GarminDataType(
     /// </summary>
     public Func<string, string>? DetailPath { get; init; }
 
+    /// <summary>
+    /// Nur wenige Konten haben diese Daten. Sind der erste und der letzte Tag eines Zeitraums leer, entfallen die Anfragen dazwischen.
+    /// </summary>
+    public bool IsOptional { get; init; }
+
     /// <summary>Davor hat Garmin für diesen Datentyp keine Werte.</summary>
     public DateOnly Since { get; init; }
 

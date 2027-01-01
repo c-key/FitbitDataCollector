@@ -11,6 +11,9 @@ public class GarminAccountTests
 {
     private const string Key = "geheimer-schluessel";
 
+    /// <summary>So viele Antworten fragt die Feldprüfung höchstens ab.</summary>
+    private const int GarminTypes = 20;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -150,6 +153,40 @@ public class GarminAccountTests
 
         Assert.Equal("RetryLater", manual.GetProperty("outcome").GetString());
         Assert.Equal(3, app.Garmin.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Field_check_names_fields_without_values()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+        await ConnectAsync(app, browser, id, 1);
+        await WaitForRunAsync(browser, id, run => run.GetProperty("outcome").GetString() == "Completed");
+        for (var i = 0; i < GarminTypes; i++)
+        {
+            app.Garmin.Json("""{"neuesFeld":"geheim"}""");
+        }
+
+        var response = await browser.PostAsync($"/api/accounts/{id}/fields", null, Token);
+
+        var text = await response.Content.ReadAsStringAsync(Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("neuesFeld", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("geheim", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Google")]
+    [InlineData("Garmin")]
+    public async Task Field_check_needs_a_connected_garmin_account(string source)
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna", source);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsync($"/api/accounts/{id}/fields", null, Token)).StatusCode);
+        Assert.Empty(app.Garmin.Requests);
     }
 
     private static async Task<JsonElement> WaitForRunAsync(HttpClient browser, string id, Func<JsonElement, bool> expected)

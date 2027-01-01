@@ -11,7 +11,7 @@ Android-App in Kotlin. Sie liest eine exportierte Datenbank des Collectors und s
 
 ## Installieren
 
-Jeder CI-Lauf legt eine APK als Artefakt `health-bridge-apk` ab. Zum Herunterladen musst du bei GitHub angemeldet sein. Zum Installieren per USB:
+Die Pipeline [Android](https://github.com/c-key/HealthDataCollector/actions/workflows/android.yml) läuft bei Änderungen an der App und jeden Montag. Jeder Lauf legt eine APK als Artefakt `health-bridge-apk` ab, GitHub hebt sie 30 Tage auf. Zum Herunterladen musst du bei GitHub angemeldet sein. Zum Installieren per USB:
 
 ```powershell
 adb install health-bridge-debug.apk

@@ -21,6 +21,8 @@ public sealed class CollectorOptions
     /// <summary>Zeigt erfundene Konten aus einem eigenen Ordner und spricht nicht mit Google.</summary>
     public bool Demo { get; set; }
 
+    public ThemeOptions Theme { get; set; } = new();
+
     public string ResolvedDataDirectory => DataDirectory.Length > 0
         ? Path.GetFullPath(DataDirectory)
         : Path.Combine(

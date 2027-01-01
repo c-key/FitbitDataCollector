@@ -71,6 +71,43 @@ public sealed class GarminHealthSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task Cycle_is_skipped_when_first_and_last_day_are_empty()
+    {
+        Login("token-1").Json("{}", HttpStatusCode.NotFound).Json("{}");
+
+        Assert.Empty(await FetchAsync("menstrual-cycle", Day, 30));
+
+        Assert.Equal(["2026-07-15", "2026-08-13"], _http.Requests.Skip(1).Select(r => r.Uri.Segments[^1]));
+    }
+
+    [Fact]
+    public async Task Cycle_days_in_between_are_fetched_once()
+    {
+        Login("token-1")
+            .Json("{}")
+            .Json("""{"daySummary":{"startDate":{"localDate":"2026-07-15"},"dayInCycle":4}}""")
+            .Json("""{"daySummary":{"startDate":{"localDate":"2026-07-15"},"dayInCycle":2}}""")
+            .Json("""{"daySummary":{"startDate":{"localDate":"2026-07-15"},"dayInCycle":3}}""");
+
+        var points = await FetchAsync("menstrual-cycle", Day, 4);
+
+        Assert.Equal([2, 3, 4], points.Select(p => p.Values[0].Value).Order());
+        Assert.Equal(5, _http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Inspection_of_a_training_reads_its_details()
+    {
+        Login("token-1").Json("""[{"activityId":7}]""").Json("""{"activityId":7,"neu":1}""");
+        var type = _source.DataTypes.Single(t => t.Id == "exercise-details");
+
+        var fields = await CompleteAsync(_source.FindUndocumentedFieldsAsync(type, Day, Token));
+
+        Assert.Equal([new ResponseField("neu", "Zahl")], fields!);
+        Assert.Equal("/activity-service/activity/7", _http.Requests[^1].Uri.AbsolutePath);
+    }
+
+    [Fact]
     public async Task Requests_keep_a_distance()
     {
         Login("token-1").Json("{}").Json("{}");
@@ -319,9 +356,12 @@ public sealed class GarminHealthSourceTests : IDisposable
         $"[{string.Join(',', Enumerable.Range(1, count).Select(i => $$"""{"activityId":{{i}},"startTimeGMT":"2026-07-15 10:00:00","duration":60}"""))}]";
 
     /// <summary>Stellt die Uhr vor, solange der Adapter den Abstand zwischen zwei Anfragen abwartet.</summary>
-    private async Task<IReadOnlyList<DataPoint>> FetchAsync(string typeId, DateOnly start, int days)
+    private async Task<IReadOnlyList<DataPoint>> FetchAsync(string typeId, DateOnly start, int days) =>
+        await CompleteAsync(StartFetch(typeId, start, days));
+
+    /// <summary>Lässt die Uhr laufen, bis alle Mindestabstände vorbei sind.</summary>
+    private async Task<T> CompleteAsync<T>(Task<T> fetch)
     {
-        var fetch = StartFetch(typeId, start, days);
         while (!fetch.IsCompleted)
         {
             _time.Advance(TimeSpan.FromMilliseconds(300));

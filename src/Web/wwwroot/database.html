@@ -7,6 +7,7 @@
   <title>Datenbank · Health Data Collector</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="theme.css">
   <script type="module" src="database.js"></script>
 </head>
 <body>
@@ -33,6 +34,14 @@
         <button id="compact" type="button" disabled>Aufräumen</button>
       </div>
       <p id="result" role="status"></p>
+    </section>
+
+    <section id="fields" class="panel" hidden>
+      <h2>Felder ohne Beschreibung</h2>
+      <p>Die Prüfung fragt je Datentyp einen Tag bei Garmin ab und listet Felder auf, die in Garmins Beschreibung fehlen. Sie zeigt nur Namen und Art der Felder, keine Werte.</p>
+      <button id="inspect" type="button">Felder prüfen</button>
+      <p id="fields-status" role="status"></p>
+      <pre id="fields-result" hidden></pre>
     </section>
 
     <section class="panel">

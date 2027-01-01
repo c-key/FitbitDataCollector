@@ -4,6 +4,9 @@
     <ProjectReference Include="../Http/HealthDataCollector.Http.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="garmin-fields.txt" LogicalName="garmin-fields.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="HealthDataCollector.Tests" />
   </ItemGroup>
 </Project>

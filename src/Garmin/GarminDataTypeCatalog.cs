@@ -14,6 +14,8 @@ internal static class GarminDataTypeCatalog
     private const string Vitals = "Vitalwerte";
     private const string Nutrition = "Ernährung";
 
+    private const string CycleStart = "daySummary.startDate.localDate";
+
     /// <summary>Verläufe innerhalb eines Tages gibt die Personal API erst ab diesem Tag heraus.</summary>
     private static readonly DateOnly CurvesSince = new(2026, 7, 1);
 
@@ -350,6 +352,22 @@ internal static class GarminDataTypeCatalog
             (from, _) => $"/nutrition-service/food/logs/{from}?includeGoals=false&includeMedia=false",
             (type, root, _) => GarminParser.Days(type, [root], v => GarminTime.Day(v, "mealDate"), keepJson: true))
             { OneDayPerRequest = true },
+        new("menstrual-cycle", "Zyklus", 30,
+            [
+                Avg("cycle_day", "Zyklustag", "Tag", "daySummary.dayInCycle"),
+                Avg("period_length", "Dauer der Periode", "Tage", "daySummary.periodLength"),
+                Avg("cycle_length", "Vorhergesagte Zykluslänge", "Tage", "daySummary.predictedCycleLength"),
+                Avg("cycle_length_usual", "Übliche Zykluslänge", "Tage", "daySummary.analysis.cycleTypeAnalysis.medianCycleLength"),
+                Metric("ovulation_day", "Vorhergesagter Eisprung am Zyklustag", "Tag", Aggregation.Average, OvulationDay),
+                Avg("fertile_window_start", "Fruchtbares Fenster ab Zyklustag", "Tag", "daySummary.fertileWindowStart"),
+                Avg("fertile_window_length", "Dauer des fruchtbaren Fensters", "Tage", "daySummary.lengthOfFertileWindow"),
+                Avg("luteal_phase_start", "Lutealphase ab Zyklustag", "Tag", "daySummary.lutealPhaseStart"),
+                Avg("pregnancy_week", "Schwangerschaftswoche", "Woche", "daySummary.numberOfWeek"),
+                Metric("baby_movements", "Kindsbewegungen", "Anzahl", Aggregation.Sum, BabyMovements),
+            ],
+            (from, _) => $"/periodichealth-service/menstrualcycle/dayview/{from}?includeAnalysis=true",
+            (type, root, _) => GarminParser.Days(type, [root], CycleDate, keepJson: true))
+            { OneDayPerRequest = true, IsOptional = true },
     ];
 
     private static GarminDataType DailySummary(string id, string group, bool keepJson, params GarminMetric[] metrics) =>
@@ -369,6 +387,26 @@ internal static class GarminDataTypeCatalog
         $"/activitylist-service/activities/search/activities?startDate={from}&endDate={to}";
 
     private static DateOnly? CalendarDate(JsonElement entry) => GarminTime.Day(entry, "calendarDate");
+
+    /// <summary>Das Datum steht nur beim Eintrag des Tages. Ohne Eintrag ergibt es sich aus Beginn und Tag des Zyklus.</summary>
+    private static DateOnly? CycleDate(JsonElement entry) =>
+        GarminTime.Day(entry, "dayLog.calendarDate.localDate")
+        ?? (Positive(entry, "daySummary.dayInCycle") is <= 1000 and var day
+            ? GarminTime.Day(entry, CycleStart)?.AddDays((int)day - 1)
+            : null);
+
+    private static double? OvulationDay(JsonElement entry) =>
+        GarminTime.Day(entry, "daySummary.predictedOvulationDate.localDate") is { } ovulation
+        && GarminTime.Day(entry, CycleStart) is { } start
+        && ovulation >= start
+            ? ovulation.DayNumber - start.DayNumber + 1
+            : null;
+
+    private static double? BabyMovements(JsonElement entry)
+    {
+        var counts = GarminParser.List(entry, "dayLog.babyMovements").Select(movement => Number(movement, "count")).OfType<double>().ToList();
+        return counts.Count > 0 ? counts.Sum() : null;
+    }
 
     private static GarminMetric MaxMet(string key, string label, string sport) =>
         Metric(key, label, "ml/kg/min", Aggregation.Average,

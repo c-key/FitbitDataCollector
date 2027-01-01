@@ -8,7 +8,7 @@ using HealthDataCollector.Http;
 namespace HealthDataCollector.Garmin;
 
 /// <remarks>https://developer.garmin.com/gc-developer-program/personal/personal-api</remarks>
-public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider tokens, TimeProvider time) : IHealthSource, ITrackSource
+public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider tokens, TimeProvider time) : IHealthSource, ITrackSource, IFieldInspector
 {
     private const int MaxPages = 1000;
 
@@ -35,15 +35,55 @@ public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider toke
         ArgumentNullException.ThrowIfNull(type);
         var garminType = TypesById[type.Id];
         var start = range.Start > garminType.Since ? range.Start : garminType.Since;
+        var last = range.End;
         var points = new List<DataPoint>();
-        while (start < range.End)
+        if (garminType.IsOptional && start.AddDays(2) < last)
         {
-            var end = garminType.OneDayPerRequest ? start.AddDays(1) : range.End;
+            await FetchRangeAsync(garminType, start, start, points, cancellationToken);
+            await FetchRangeAsync(garminType, last.AddDays(-1), last.AddDays(-1), points, cancellationToken);
+            if (points.Count == 0)
+            {
+                return [];
+            }
+
+            start = start.AddDays(1);
+            last = last.AddDays(-1);
+        }
+
+        while (start < last)
+        {
+            var end = garminType.OneDayPerRequest ? start.AddDays(1) : last;
             await FetchRangeAsync(garminType, start, end.AddDays(-1), points, cancellationToken);
             start = end;
         }
 
         return [.. points.Where(p => range.Contains(p.Day))];
+    }
+
+    public bool CanInspect(DataType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return GarminFields.Documented.ContainsKey(type.Id);
+    }
+
+    public async Task<IReadOnlyList<ResponseField>?> FindUndocumentedFieldsAsync(DataType type, DateOnly day, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        var garminType = TypesById[type.Id];
+        var path = garminType.Path(Iso(day), Iso(day));
+        using var json = await GetAsync(garminType.PageSize == 0 ? path : $"{path}&start=0&limit=5", HttpStatusCode.NotFound, cancellationToken);
+        if (json is null || garminType.DetailPath is null)
+        {
+            return json is null ? null : GarminFields.FindUndocumented(type.Id, json.RootElement);
+        }
+
+        if (GarminParser.List(json.RootElement, "").Select(GarminParser.ActivityId).OfType<string>().FirstOrDefault() is not { } id)
+        {
+            return null;
+        }
+
+        using var detail = await GetAsync(garminType.DetailPath(id), HttpStatusCode.NotFound, cancellationToken);
+        return detail is null ? null : GarminFields.FindUndocumented(type.Id, detail.RootElement);
     }
 
     private async Task FetchRangeAsync(
@@ -53,7 +93,7 @@ public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider toke
         for (var page = 0; page < MaxPages; page++)
         {
             var uri = type.PageSize == 0 ? path : $"{path}&start={page * type.PageSize}&limit={type.PageSize}";
-            using var json = await GetAsync(uri, accepted: null, cancellationToken);
+            using var json = await GetAsync(uri, type.IsOptional ? HttpStatusCode.NotFound : null, cancellationToken);
             if (json is null)
             {
                 return;

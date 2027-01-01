@@ -63,6 +63,8 @@ app.MapGoogle();
 app.MapGarmin();
 app.MapData();
 app.MapDatabase();
+app.MapFields();
+app.MapTheme(options);
 
 await app.RunAsync();
 

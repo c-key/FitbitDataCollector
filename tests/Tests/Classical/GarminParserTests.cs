@@ -51,6 +51,30 @@ public class GarminParserTests
     }
 
     [Fact]
+    public void Cycle_counts_days_from_its_start()
+    {
+        var point = Assert.Single(Parse("menstrual-cycle", """
+            {"dayLog":{"calendarDate":{"date":"2026-07-14T22:00:00Z","localDate":"2026-07-15"},"babyMovements":[{"count":3},{"count":4}]},
+             "daySummary":{"startDate":{"localDate":"2026-07-06"},"dayInCycle":10,"periodLength":5,"predictedCycleLength":28,
+               "predictedOvulationDate":{"localDate":"2026-07-19"},"numberOfWeek":null,
+               "analysis":{"cycleTypeAnalysis":{"medianCycleLength":29}}}}
+            """));
+
+        Assert.Equal(Midnight, point.LocalStart);
+        Assert.Equal(
+            [("cycle_day", 10), ("period_length", 5), ("cycle_length", 28), ("cycle_length_usual", 29), ("ovulation_day", 14), ("baby_movements", 7)],
+            point.Values.Select(v => (v.MetricKey, v.Value)));
+    }
+
+    [Fact]
+    public void Cycle_day_without_an_entry_gets_its_date_from_the_cycle()
+    {
+        var point = Assert.Single(Parse("menstrual-cycle", """{"dayLog":null,"daySummary":{"startDate":{"localDate":"2026-07-06"},"dayInCycle":10}}"""));
+
+        Assert.Equal(Midnight, point.LocalStart);
+    }
+
+    [Fact]
     public void Day_without_any_value_is_no_point() =>
         Assert.Empty(Parse("daily-nutrition", """{"data":[{"calendarDate":"2026-07-15","calories":{"consumedValue":null}}]}"""));
 

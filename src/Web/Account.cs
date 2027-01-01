@@ -40,6 +40,9 @@ internal sealed partial class Account(
 
     public IHealthSource Source => source;
 
+    /// <summary>null, wenn die Quelle keine Beschreibung ihrer Felder zum Vergleich hat.</summary>
+    public IFieldInspector? Inspector => source as IFieldInspector;
+
     public IHealthQueries Queries { get; } = new SqliteHealthQueries(database);
 
     public IRecordReader Records => records;

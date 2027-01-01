@@ -9,6 +9,8 @@
   --deep: light-dark(#1e3a8a, #4565c9);
   --light: light-dark(#7ba7e0, #7fb0ea);
   --rem: light-dark(#8b5cf6, #b197fc);
+  --button: #0f766e;
+  --button-text: #ffffff;
   --awake: light-dark(#f59e0b, #f7b84b);
   --asleep: light-dark(#94a3b8, #7f8ea3);
 
@@ -70,7 +72,7 @@ button, select, input, .button {
 button, .button { cursor: pointer; text-decoration: none; }
 button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
-button[aria-pressed="true"], .primary { background: #0f766e; border-color: #0f766e; color: #fff; }
+button[aria-pressed="true"], .primary { background: var(--button); border-color: var(--button); color: var(--button-text); }
 input[type="checkbox"] { padding: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 a { color: var(--accent); }
@@ -149,7 +151,7 @@ dialog::backdrop { background: #0007; }
 .login input { width: 100%; }
 .login form { display: grid; gap: 12px; min-width: 300px; }
 
-dialog pre, dialog code { overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
+dialog pre, dialog code, #fields-result { overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
 
 #facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 8px 0 0; }
 #facts dt { color: var(--muted); }

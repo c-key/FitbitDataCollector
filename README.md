@@ -135,7 +135,32 @@ Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als
 | `Collector:SyncIntervalMinutes` | 60 | Abstand der Abrufe |
 | `Collector:LateDataDays` | 7 | So viele Tage liest der erste Abruf eines Tages erneut, weil die Quellen Daten nachliefern |
 | `Collector:Password` | leer | Passwort des Verwalters, Pflicht für Zugriffe aus dem Netz |
+| `Collector:Theme` | leer | Eigene Farben, siehe [unten](#farben-anpassen) |
 | `Google:ExcludedScopes` | leer | Scopes, die nicht angefragt werden |
+
+### Farben anpassen
+
+Hell und dunkel haben eigene Farben, der Browser wählt nach der Einstellung des Betriebssystems. Was fehlt, behält die Standardfarbe. In `appsettings.json`:
+
+```json
+"Collector": {
+  "Theme": {
+    "Light": { "accent": "#7c3aed", "background": "#faf7ff" },
+    "Dark": { "accent": "#a78bfa", "buttonText": "#14181b" }
+  }
+}
+```
+
+| Name | Färbt |
+|---|---|
+| `background`, `panel`, `border` | Seite, Kästen, Rahmen |
+| `text`, `muted`, `danger` | Text, Nebentext, Fehler |
+| `accent` | Links und Hervorhebungen, dazu `button` und `line`, wenn sie fehlen |
+| `button`, `buttonText` | Hervorgehobene Knöpfe |
+| `line`, `grid` | Diagramme |
+| `deep`, `light`, `rem`, `awake`, `asleep` | Schlafphasen |
+
+Farben stehen als `#rrggbb`. Bei einem Schreibfehler startet der Collector nicht und nennt den falschen Eintrag. Änderungen gelten nach einem Neustart.
 
 ## Daten weiterverarbeiten
 

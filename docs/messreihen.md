@@ -1,6 +1,6 @@
 # Messreihen
 
-Google liefert 147 Messreihen, Garmin 227. Die Spalten „Google“ und „Garmin“ nennen den Datentyp, aus dem eine Messreihe kommt. Was ein Konto davon hat, hängt vom Gerät ab.
+Google liefert 147 Messreihen, Garmin 237. Die Spalten „Google“ und „Garmin“ nennen den Datentyp, aus dem eine Messreihe kommt. Was ein Konto davon hat, hängt vom Gerät ab.
 
 | Schlüssel | Bezeichnung | Einheit | Google | Garmin |
 |---|---|---|---|---|
@@ -318,8 +318,20 @@ Google liefert 147 Messreihen, Garmin 227. Die Spalten „Google“ und „Garmi
 | `body_battery_wake` | Body Battery beim Aufwachen | von 100 |  | `daily-recovery` |
 | `body_battery_sleep` | Body Battery im Schlaf geladen | Punkte |  | `daily-recovery` |
 | `nutrition_added_sugar` | Zugesetzter Zucker | g |  | `nutrition-log` |
+| `cycle_day` | Zyklustag | Tag |  | `menstrual-cycle` |
+| `period_length` | Dauer der Periode | Tage |  | `menstrual-cycle` |
+| `cycle_length` | Vorhergesagte Zykluslänge | Tage |  | `menstrual-cycle` |
+| `cycle_length_usual` | Übliche Zykluslänge | Tage |  | `menstrual-cycle` |
+| `ovulation_day` | Vorhergesagter Eisprung am Zyklustag | Tag |  | `menstrual-cycle` |
+| `fertile_window_start` | Fruchtbares Fenster ab Zyklustag | Tag |  | `menstrual-cycle` |
+| `fertile_window_length` | Dauer des fruchtbaren Fensters | Tage |  | `menstrual-cycle` |
+| `luteal_phase_start` | Lutealphase ab Zyklustag | Tag |  | `menstrual-cycle` |
+| `pregnancy_week` | Schwangerschaftswoche | Woche |  | `menstrual-cycle` |
+| `baby_movements` | Kindsbewegungen | Anzahl |  | `menstrual-cycle` |
 
-Ohne eigene Messreihe, aber im Original-JSON in `record`: `irregular-rhythm-notification` von Google, die Schlafphasen mit Uhrzeit von Google und selten genutzte Felder der Trainings.
+Ohne eigene Messreihe, aber im Original-JSON in `record`: `irregular-rhythm-notification` von Google, die Schlafphasen mit Uhrzeit von Google selten genutzte Felder der Trainings und die Einträge zum Zyklus von Garmin (Phase, Blutung, Symptome, Stimmung, Sexualität, Notizen).
+
+Zyklusdaten brauchen eine Anfrage je Tag. Sind der erste und der letzte Tag eines Abschnitts von 30 Tagen leer, lässt der Collector die Tage dazwischen aus. Beginnt und endet die Aufzeichnung innerhalb eines solchen Abschnitts, fehlt sie.
 
 Kommt zu einem Datentyp eine Messreihe dazu, lädt der nächste Abruf die Historie dieses Datentyps einmal neu.
 
@@ -337,7 +349,6 @@ Geprüft gegen die maschinenlesbaren Beschreibungen beider Schnittstellen (Googl
 
 ### Garmin
 
-- Zyklusdaten. Sie sind besonders sensibel und brauchen eine Anfrage je Tag.
 - Trainingsbereitschaft, Trainingsstatus, Endurance Score und Hill Score. Die Personal API bietet sie nicht an.
 - Uhrzeiten der Schlafphasen. Garmin nennt nur die Summe je Phase.
 - Ziele und eingestellte Pulszonen. Das sind Einstellungen, keine Messwerte.

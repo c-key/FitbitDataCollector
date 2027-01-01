@@ -102,6 +102,37 @@ byId('compact').addEventListener('click', () => run('Das Aufräumen läuft …',
   return `Fertig. Vorher ${size(before.bytes)}, jetzt ${size(after.bytes)}.`;
 }));
 
+function describeFields(types) {
+  return types.map(({ id, state, fields }) => {
+    if (state !== 'Checked') {
+      return `${id}: ${state === 'Empty' ? 'keine Daten' : 'nicht abrufbar'}`;
+    }
+
+    return [`${id}: ${fields.length === 0 ? 'nichts Unbekanntes' : ''}`.trim(), ...fields.map(f => `  ${f.path} (${f.kind})`)].join('\n');
+  }).join('\n');
+}
+
+byId('inspect').addEventListener('click', async () => {
+  byId('inspect').disabled = true;
+  byId('inspect').classList.add('busy');
+  byId('fields-result').hidden = true;
+  byId('fields-status').textContent = 'Die Prüfung läuft, das dauert bis zu einer Minute …';
+  showMessage(null);
+  try {
+    const { types } = await post(`/api/accounts/${encodeURIComponent(account)}/fields`);
+    const count = types.reduce((sum, type) => sum + type.fields.length, 0);
+    byId('fields-status').textContent = `Fertig, ${count} Felder ohne Beschreibung. Ein Klick auf den Text markiert alles zum Kopieren.`;
+    byId('fields-result').textContent = describeFields(types);
+    byId('fields-result').hidden = false;
+  } catch (error) {
+    byId('fields-status').textContent = '';
+    showMessage(error);
+  } finally {
+    byId('inspect').disabled = false;
+    byId('inspect').classList.remove('busy');
+  }
+});
+
 try {
   const { accounts } = await request('/api/accounts');
   const current = accounts.find(a => a.id === account);
@@ -111,6 +142,7 @@ try {
     await load();
     byId('check').disabled = false;
     byId('compact').disabled = false;
+    byId('fields').hidden = current.source !== 'Garmin';
   } else {
     showMessage(new Error('Dieses Konto gibt es nicht.'));
   }
