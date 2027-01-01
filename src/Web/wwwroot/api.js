@@ -14,6 +14,8 @@ export async function request(path, options) {
   return response.headers.get('Content-Type')?.includes('json') ? response.json() : null;
 }
 
+export const remove = path => request(path, { method: 'DELETE' });
+
 export const post = (path, body) => request(path, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },

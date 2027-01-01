@@ -1,4 +1,4 @@
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 public sealed record OAuthToken(string AccessToken, string RefreshToken, DateTimeOffset ExpiresAt, IReadOnlyList<string> Scopes)
 {

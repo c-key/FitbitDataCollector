@@ -1,6 +1,6 @@
-using FitbitDataCollector.Core.Domain;
+using HealthDataCollector.Core.Domain;
 
-namespace FitbitDataCollector.Core.Ports;
+namespace HealthDataCollector.Core.Ports;
 
 /// <summary>Leseseite des Speichers, zugeschnitten auf Diagramme und Export.</summary>
 public interface IHealthQueries
@@ -18,6 +18,9 @@ public interface IHealthQueries
     IEnumerable<ExportRow> Export(string metricKey, DayRange range);
 
     IReadOnlyList<TypeOutcome> GetOutcomes();
+
+    /// <summary>In welchem Takt die Werte kommen, gemessen am jeweils letzten Tag mit Daten.</summary>
+    IReadOnlyList<Cadence> GetCadences();
 }
 
 public sealed record MetricOverview(Metric Metric, string Group, DateOnly FirstDay, DateOnly LastDay, double LastDayValue);
@@ -31,5 +34,10 @@ public readonly record struct SeriesPoint(DateTime LocalTime, double Value, doub
 public sealed record StoredRecord(string? Name, DateTime LocalStart, DateTime LocalEnd, string Json, bool HasTrack);
 
 public readonly record struct ExportRow(DateTimeOffset Time, double Value);
+
+/// <param name="ValuesPerDay">Anzahl Werte am letzten Tag mit Daten.</param>
+/// <param name="Seconds">Häufigster Abstand zweier Werte, null bei nur einem Wert.</param>
+/// <param name="TotalValues">Anzahl aller gespeicherten Werte.</param>
+public sealed record Cadence(string DataTypeId, long ValuesPerDay, long? Seconds, long TotalValues);
 
 public sealed record TypeOutcome(string DataTypeId, DateOnly? From, DateOnly? Until, DateTimeOffset? LastSuccess, string? LastError);

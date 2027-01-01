@@ -1,8 +1,8 @@
-# Fitbit Data Collector
+# Health Data Collector
 
 Holt deine Fitbit-Daten über die Google Health API, speichert sie lokal in SQLite und zeigt sie im Browser als Diagramme mit Zoom.
 
-- Mehrere Konten, jedes mit eigener Datenbank
+- Mehrere Konten, jedes mit eigener Datenbank und eigenem Zugang
 - Ein Abruf holt nur, was in der Datenbank fehlt
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
@@ -60,11 +60,11 @@ Auf <http://localhost:5080> ein Konto anlegen und mit Google verbinden. Danach r
 Für den Start mit der Anmeldung an Windows das Programm veröffentlichen und eine Aufgabe anlegen (die Aufgabe ist noch nicht getestet):
 
 ```powershell
-dotnet publish src/Web -c Release -o "$HOME\FitbitDataCollector"
+dotnet publish src/Web -c Release -o "$HOME\HealthDataCollector"
 ```
 
 ```powershell
-Register-ScheduledTask -TaskName "Fitbit Data Collector" -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Action (New-ScheduledTaskAction -Execute "$HOME\FitbitDataCollector\FitbitDataCollector.exe" -WorkingDirectory "$HOME\FitbitDataCollector") -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0)
+Register-ScheduledTask -TaskName "Health Data Collector" -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Action (New-ScheduledTaskAction -Execute "$HOME\HealthDataCollector\HealthDataCollector.exe" -WorkingDirectory "$HOME\HealthDataCollector") -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0)
 ```
 
 ## Starten mit Docker
@@ -75,7 +75,7 @@ Den Ordner `secrets` neben `compose.yaml` anlegen. Er steht in `.gitignore` und 
 |---|---|
 | `google-client-id` | Client-ID |
 | `google-client-secret` | Client-Secret |
-| `password` | Passwort für die Oberfläche, mindestens 12 Zeichen |
+| `password` | Passwort des Verwalters, mindestens 12 Zeichen |
 
 Der Container läuft als Benutzer 1654 und muss die Dateien lesen können. Unter Linux reicht `chmod 644` auf die Dateien.
 
@@ -83,12 +83,21 @@ Der Container läuft als Benutzer 1654 und muss die Dateien lesen können. Unter
 docker compose up -d --build
 ```
 
-Der Port ist nur auf dem Docker-Rechner selbst offen. Vom PC auf ein NAS gibt es zwei Wege:
+Der Port ist nur auf dem Docker-Rechner selbst offen. Läuft der Container auf einem NAS, gibt es zwei Wege dorthin:
 
-- **SSH-Tunnel:** `ssh -L 5080:localhost:5080 nas`, dann <http://localhost:5080> öffnen. Die Redirect-URI bleibt gleich.
-- **Reverse Proxy mit HTTPS und eigener Domain:** In `compose.yaml` `AllowedHosts: fitbit.example.net` und `ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"` setzen und `https://fitbit.example.net/auth/callback` bei Google als Redirect-URI eintragen.
+- **SSH-Tunnel:** Auf dem PC `ssh -L 5080:localhost:5080 <benutzer>@<nas>` starten und <http://localhost:5080> öffnen. SSH verschlüsselt die Verbindung, bei Google bleibt alles wie eingerichtet. Der Tunnel muss bei jeder Nutzung laufen, am Handy ist das umständlich.
+- **Reverse Proxy mit HTTPS und eigener Domain:** Das NAS bekommt einen Namen mit Zertifikat, zum Beispiel `health.example.net`, und jedes Gerät öffnet die Adresse direkt. In `compose.yaml` `AllowedHosts: health.example.net` und `ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"` setzen und `https://health.example.net/auth/callback` bei Google als Redirect-URI eintragen. Der Name muss nur im Heimnetz oder VPN erreichbar sein, nicht aus dem Internet.
 
 Den Port nicht ohne HTTPS ins Netz öffnen, sonst gehen Passwort und Gesundheitsdaten unverschlüsselt über die Leitung.
+
+## Zugänge
+
+Mit `Collector:Password` verlangt die Oberfläche eine Anmeldung:
+
+- **Verwalter:** Feld „Konto“ leer lassen und `Collector:Password` eingeben. Er sieht alle Konten, legt neue an und vergibt über „Zugang“ Passwörter.
+- **Kontozugang:** Kontoname und das vergebene Passwort. Er sieht nur das eigene Konto und kann sein Passwort selbst ändern.
+
+Wer den Rechner verwaltet, auf dem die Anwendung läuft, kann die Datenbanken trotzdem lesen.
 
 ## Einstellungen
 
@@ -96,17 +105,17 @@ Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `Collector:DataDirectory` | `%LOCALAPPDATA%\FitbitDataCollector` | Ordner mit allen Konten |
+| `Collector:DataDirectory` | `%LOCALAPPDATA%\HealthDataCollector` | Ordner mit allen Konten |
 | `Collector:KeysDirectory` | Unterordner `keys` | Schlüssel für die Google-Tokens |
-| `Collector:HistoryStart` | ein Jahr zurück | Ältester Tag, z. B. `2020-01-01`. Gilt für alle Konten |
+| `Collector:HistoryStart` | drei Jahre zurück | Ältester Tag, z. B. `2020-01-01`. Gilt für alle Konten. Google setzt keine Grenze |
 | `Collector:SyncIntervalMinutes` | 60 | Abstand der Abrufe |
 | `Collector:LateDataDays` | 7 | So viele Tage liest der erste Abruf eines Tages erneut, weil Google Daten nachliefert |
-| `Collector:Password` | leer | Pflicht für Zugriffe aus dem Netz |
+| `Collector:Password` | leer | Passwort des Verwalters, Pflicht für Zugriffe aus dem Netz |
 | `Google:ExcludedScopes` | leer | Scopes, die nicht angefragt werden |
 
 ## Daten weiterverarbeiten
 
-Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name), `health.db` und `google-token.bin`.
+Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name, Passwort als Hash), `health.db` und `google-token.bin`.
 
 | In der Datenbank | Inhalt |
 |---|---|
@@ -126,7 +135,7 @@ Lesen geht auch, während die Anwendung läuft.
 - Die Anwendung spricht nur mit Google. Es gibt keine Telemetrie, und der Browser lädt nichts von fremden Servern.
 - Sie fragt nur Leserechte an.
 - Den Datenordner darf nur dein Benutzerkonto lesen. Die Datenbanken sind **nicht verschlüsselt**, die Google-Tokens schon.
-- Wer das Passwort kennt, sieht alle Konten.
+- Ein Kontozugang sieht nur das eigene Konto, der Verwalter alle.
 
 **Sichern:** Anwendung beenden und den Datenordner kopieren. Ohne den Ordner `keys` musst du dich nur neu mit Google verbinden.
 

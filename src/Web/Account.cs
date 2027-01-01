@@ -1,10 +1,10 @@
 using System.Threading.Channels;
-using FitbitDataCollector.Core.Application;
-using FitbitDataCollector.Core.Ports;
-using FitbitDataCollector.Google;
-using FitbitDataCollector.Sqlite;
+using HealthDataCollector.Core.Application;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Google;
+using HealthDataCollector.Sqlite;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 internal sealed record LastRun(DateTimeOffset At, SyncOutcome? Outcome);
 
@@ -28,6 +28,8 @@ internal sealed partial class Account(
 
     public string? GoogleUserId => folder.Profile.GoogleUserId;
 
+    public string? PasswordHash => folder.Profile.PasswordHash;
+
     public IHealthSource Source => source;
 
     public IHealthQueries Queries { get; } = new SqliteHealthQueries(database);
@@ -39,9 +41,9 @@ internal sealed partial class Account(
     /// <summary>Outcome ist null, wenn der Lauf mit einem unerwarteten Fehler abbrach.</summary>
     public LastRun? LastRun { get; private set; }
 
-    /// <summary>Bindet Endpunkte an das Konto aus der Adresse. Unbekannte Kennungen beantwortet ASP.NET mit 400.</summary>
+    /// <summary>Bindet Endpunkte an das Konto aus der Adresse. Unbekannte und fremde Kennungen beantwortet ASP.NET mit 400.</summary>
     public static ValueTask<Account?> BindAsync(HttpContext context) => ValueTask.FromResult(
-        context.RequestServices.GetRequiredService<AccountRegistry>().Find(context.GetRouteValue("accountId") as string));
+        context.RequestServices.GetRequiredService<AccountAccess>().Find(context.User, context.GetRouteValue("accountId") as string));
 
     public void Dispose()
     {
@@ -50,12 +52,15 @@ internal sealed partial class Account(
         database.Dispose();
     }
 
+    /// <param name="passwordHash">null sperrt den Zugang.</param>
+    public void SetPasswordHash(string? passwordHash) => folder.Update(profile => profile with { PasswordHash = passwordHash });
+
     public void RequestRun() => _requests.Writer.TryWrite(true);
 
     /// <summary>Merkt sich das Google-Konto und die Anmeldung und ruft sofort Daten ab.</summary>
     public void Connect(string googleUserId, OAuthToken token)
     {
-        folder.Save(folder.Profile with { GoogleUserId = googleUserId });
+        folder.Update(profile => profile with { GoogleUserId = googleUserId });
         tokens.Accept(token);
         RequestRun();
     }

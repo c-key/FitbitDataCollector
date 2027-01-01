@@ -1,4 +1,4 @@
-import { post, request } from './api.js';
+import { post, remove, request } from './api.js';
 import { createChart } from './charts.js';
 import { renderSleep } from './sleep.js';
 import { DAY, date, dateTime, duration, endOfToday, isoDate, number, startOfDay } from './time.js';
@@ -32,6 +32,8 @@ const state = {
   range: { from: endOfToday() - 7 * DAY, to: endOfToday() },
   history: [],
   charts: [],
+  types: [],
+  cadences: new Map(),
   lastRun: null,
   load: 0,
 };
@@ -60,17 +62,33 @@ function showMessage(text) {
   byId('message').hidden = !text;
 }
 
+const betaBadge = () => element('span', {
+  className: 'badge',
+  textContent: 'Beta',
+  title: 'Google kann Aufbau und Werte dieses Datentyps noch ändern.',
+});
+
 // --- Zeitraum
 
-function setRange(from, to, remember = true) {
-  const span = Math.min(Math.max(to - from, MIN_SPAN), MAX_SPAN);
+function clampRange(from, to) {
+  const span = Math.round(Math.min(Math.max(to - from, MIN_SPAN), MAX_SPAN));
   const start = Math.max(Math.round((from + to - span) / 2), 0);
+  return { from: start, to: start + span };
+}
+
+function setRange(from, to, remember = true) {
   if (remember) {
     state.history.push(state.range);
   }
 
-  state.range = { from: start, to: start + Math.round(span) };
+  state.range = clampRange(from, to);
   return loadData();
+}
+
+/** Zeigt den Zeitraum während der Geste mit den schon geladenen Werten, neue Daten kommen erst beim Loslassen. */
+function previewRange(from, to) {
+  const range = clampRange(from, to);
+  state.charts.forEach(chart => chart.show(range));
 }
 
 function showPreset(days) {
@@ -128,6 +146,7 @@ function renderMetricPicker() {
         onchange: guarded(saveSelection),
       }),
       ` ${metric.label} `,
+      ...(metric.beta ? [betaBadge(), ' '] : []),
       element('small', { textContent: `zuletzt ${number(metric.lastDayValue)} ${metric.unit}` }))))));
 }
 
@@ -182,6 +201,7 @@ function renderCharts(allSeries) {
     const card = element('article', { className: 'panel chart' },
       element('div', { className: 'chart-head' },
         element('h2', { textContent: series.label }),
+        ...(state.metrics.find(m => m.key === series.key)?.beta ? [betaBadge()] : []),
         element('span', { className: 'unit', textContent: `${series.unit} ${bucketText(series)}` }),
         readout,
         element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}`), textContent: 'CSV' })),
@@ -191,6 +211,7 @@ function renderCharts(allSeries) {
   container.replaceChildren(...cards.map(c => c.card));
   state.charts = cards.filter(c => c.series.time.length > 0).map(c => createChart(c.plot, c.readout, c.series, state.range, {
     onZoom: guarded(setRange),
+    onPreview: previewRange,
     onBack: guarded(zoomBack),
   }));
   cards.filter(c => c.series.time.length === 0).forEach(c => c.plot.append(
@@ -253,6 +274,7 @@ async function refreshStatus() {
   if (isNewRun || foundFirstData) {
     await loadMetrics();
     await loadData();
+    await loadCadences();
   }
 }
 
@@ -278,12 +300,40 @@ function describeStatus(status, configured) {
   return `${OUTCOMES[status.lastRun.outcome]}, ${when}${errors > 0 ? `, ${errors} Datentypen mit Fehler` : ''}`;
 }
 
+const numberOrEmpty = value => value?.toLocaleString('de-DE') ?? '';
+
+function describeCadence({ seconds }) {
+  if (seconds == null) {
+    return 'ein Wert';
+  }
+
+  return seconds < 120 ? `${seconds} s` : duration(seconds / 60);
+}
+
+/** Der Takt braucht eine Auswertung je Datentyp, deshalb nur bei geöffneter Tabelle. */
+async function loadCadences() {
+  const account = state.account;
+  if (!account || !byId('types-panel').open) {
+    return;
+  }
+
+  const cadences = await request(accountPath('cadences'));
+  if (account === state.account) {
+    state.cadences = new Map(cadences.map(c => [c.dataTypeId, c]));
+    renderTypes(state.types);
+  }
+}
+
 function renderTypes(types) {
+  state.types = types;
   const day = text => new Date(text).toLocaleDateString('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
   byId('types').replaceChildren(...types.map(type => element('tr', { className: type.granted ? '' : 'inactive' },
-    element('td', { textContent: type.id }),
+    element('td', {}, type.id, ...(type.beta ? [' ', betaBadge()] : [])),
     element('td', { textContent: type.group }),
     element('td', { textContent: type.from ? `${day(type.from)} bis ${day(type.until)}` : '' }),
+    element('td', { textContent: state.cadences.has(type.id) ? describeCadence(state.cadences.get(type.id)) : '' }),
+    element('td', { className: 'number', textContent: numberOrEmpty(state.cadences.get(type.id)?.valuesPerDay) }),
+    element('td', { className: 'number', textContent: numberOrEmpty(state.cadences.get(type.id)?.totalValues) }),
     element('td', { textContent: type.lastSuccess ? new Date(type.lastSuccess).toLocaleString('de-DE') : '' }),
     element('td', { className: type.lastError ? 'error' : '', textContent: type.lastError ?? (type.granted ? '' : 'nicht freigegeben') }))));
 }
@@ -291,6 +341,7 @@ function renderTypes(types) {
 async function openAccount(id) {
   state.account = id;
   state.metrics = [];
+  state.cadences = new Map();
   state.lastRun = null;
   localStorage.setItem('account', id);
   byId('account').value = id;
@@ -300,10 +351,12 @@ async function openAccount(id) {
 }
 
 function renderAccounts() {
-  const { accounts, demo, hasPassword } = state.app;
+  const { accounts, demo, hasPassword, isAdmin } = state.app;
   byId('account').replaceChildren(...accounts.map(a => element('option', { value: a.id, textContent: a.name })));
   byId('account').disabled = accounts.length === 0;
-  byId('add-account').hidden = demo;
+  byId('add-account').hidden = demo || !isAdmin;
+  byId('access').hidden = !hasPassword || accounts.length === 0;
+  byId('access').textContent = isAdmin ? 'Zugang' : 'Passwort ändern';
   byId('logout').hidden = !hasPassword;
 }
 
@@ -321,6 +374,33 @@ async function addAccount(event) {
     byId('account-error').textContent = error.message;
   }
 }
+
+const currentAccount = () => state.app.accounts.find(a => a.id === state.account);
+
+function openAccess() {
+  const { name, hasAccess } = currentAccount();
+  const { isAdmin } = state.app;
+  byId('access-form').reset();
+  byId('access-error').textContent = '';
+  byId('access-title').textContent = isAdmin ? `Zugang für ${name}` : 'Passwort ändern';
+  byId('access-hint').textContent = isAdmin
+    ? `Mit dem Kontonamen „${name}“ und diesem Passwort sieht man nur dieses Konto. ${hasAccess ? 'Der Zugang besteht schon, ein neues Passwort ersetzt das alte.' : 'Bisher gibt es keinen Zugang.'}`
+    : 'Andere Geräte müssen sich danach neu anmelden.';
+  byId('access-remove').hidden = !isAdmin || !hasAccess;
+  byId('access-dialog').showModal();
+}
+
+const changeAccess = send => async event => {
+  event.preventDefault();
+  byId('access-error').textContent = '';
+  try {
+    await send(accountPath('password'));
+    byId('access-dialog').close();
+    state.app = await request('/api/accounts');
+  } catch (error) {
+    byId('access-error').textContent = error.message;
+  }
+};
 
 async function poll() {
   if (state.account && !document.hidden) {
@@ -347,7 +427,9 @@ async function start() {
   } else {
     byId('sync').disabled = true;
     byId('status').textContent = 'Noch kein Konto angelegt';
-    byId('account-dialog').showModal();
+    if (state.app.isAdmin) {
+      byId('account-dialog').showModal();
+    }
   }
 
   setTimeout(poll, 3000);
@@ -366,6 +448,11 @@ byId('add-account').addEventListener('click', () => {
 });
 byId('account-form').addEventListener('submit', addAccount);
 byId('account-cancel').addEventListener('click', () => byId('account-dialog').close());
+byId('access').addEventListener('click', openAccess);
+byId('access-form').addEventListener('submit', changeAccess(path => post(path, { password: byId('access-password').value })));
+byId('access-remove').addEventListener('click', changeAccess(remove));
+byId('access-cancel').addEventListener('click', () => byId('access-dialog').close());
+byId('types-panel').addEventListener('toggle', guarded(loadCadences));
 byId('sync').addEventListener('click', guarded(async () => {
   await post(accountPath('sync'));
   byId('status').textContent = 'Abruf gestartet';

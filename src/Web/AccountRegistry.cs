@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 /// <summary>Kennt alle Konten und lässt für jedes einen eigenen Abruf laufen.</summary>
 internal sealed class AccountRegistry : BackgroundService

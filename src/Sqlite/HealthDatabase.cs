@@ -1,7 +1,7 @@
-using FitbitDataCollector.Core.Domain;
+using HealthDataCollector.Core.Domain;
 using Microsoft.Data.Sqlite;
 
-namespace FitbitDataCollector.Sqlite;
+namespace HealthDataCollector.Sqlite;
 
 /// <summary>Öffnet Verbindungen, legt das Schema an und hält die Messreihen mit dem Katalog gleich.</summary>
 public sealed class HealthDatabase : IDisposable
@@ -80,6 +80,23 @@ public sealed class HealthDatabase : IDisposable
                CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END AS value,
                d.min, d.max, d.n
         FROM daily d JOIN metric m ON m.id = d.metric_id;
+        """,
+
+        // Vorverdichtet für Diagramme über Tage und Wochen: Der Puls kommt im Sekundentakt, ein Monat hat 2,6 Mio. Werte.
+        """
+        CREATE TABLE five_minutes (
+            metric_id INTEGER NOT NULL REFERENCES metric (id),
+            local_ts  INTEGER NOT NULL,
+            n         INTEGER NOT NULL,
+            min       REAL NOT NULL,
+            max       REAL NOT NULL,
+            sum       REAL NOT NULL,
+            PRIMARY KEY (metric_id, local_ts)
+        ) STRICT, WITHOUT ROWID;
+
+        INSERT INTO five_minutes (metric_id, local_ts, n, min, max, sum)
+        SELECT metric_id, local_ts / 300 * 300, count(*), min(value), max(value), sum(value)
+        FROM sample GROUP BY 1, 2;
         """,
     ];
 

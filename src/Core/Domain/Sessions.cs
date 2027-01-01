@@ -1,4 +1,4 @@
-namespace FitbitDataCollector.Core.Domain;
+namespace HealthDataCollector.Core.Domain;
 
 public enum SleepStageKind
 {

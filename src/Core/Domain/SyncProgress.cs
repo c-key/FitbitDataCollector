@@ -1,4 +1,4 @@
-namespace FitbitDataCollector.Core.Domain;
+namespace HealthDataCollector.Core.Domain;
 
 /// <summary>
 /// Lückenlos abgerufener Zeitraum eines Datentyps. Er wächst in beide Richtungen:

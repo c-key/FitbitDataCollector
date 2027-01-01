@@ -50,21 +50,52 @@ Jedes Konto hat einen Ordner mit eigener Datenbank, eigenem Token und eigenem Ze
 
 Bei der ersten Anmeldung merkt sich das Konto die Google-Kennung. Eine spätere Anmeldung mit einem anderen Google-Konto lehnt die Anwendung ab.
 
+## Zugänge
+
+`AccountAccess` entscheidet an einer Stelle, wer welches Konto sieht. Alle Endpunkte unter `/api/accounts/{accountId}` bekommen ihr Konto von dort. Ein fremdes Konto beantwortet die Anwendung wie ein unbekanntes.
+
+Passwörter liegen als PBKDF2-Hash in `account.json`. Ändert sich ein Passwort, enden alle Sitzungen, die damit begonnen haben. Ohne `Collector:Password` gibt es keine Anmeldung und Zugriff nur über localhost.
+
+## Takt der Daten
+
+Angaben von Google, am echten Konto noch nicht geprüft. Den gemessenen Takt zeigt die Tabelle „Stand der Datentypen“.
+
+| Datentyp | Takt |
+|---|---|
+| `heart-rate` | 1 Sekunde |
+| `steps`, `distance`, `floors`, `altitude`, `active-energy-burned`, `active-minutes`, `active-zone-minutes`, `time-in-heart-rate-zone` | 1 Minute |
+| `oxygen-saturation` | 1 Minute im Schlaf |
+| `heart-rate-variability` | 5 Minuten im Schlaf |
+| `skin-temperature-sensors` | etwa 1 Minute |
+| `daily-…`, `total-calories`, `calories-in-heart-rate-zone` | ein Wert pro Tag, so ruft die Anwendung sie ab |
+| übrige | keine Angabe |
+
+## Datentypen in Beta
+
+Diese Datentypen gibt es bei Google nur in `v4beta`. Google kann Aufbau und Werte ändern. Die Oberfläche kennzeichnet sie mit „Beta“.
+
+| Datentyp | Inhalt |
+|---|---|
+| `speed` | Geschwindigkeit |
+| `step-cadence` | Schrittfrequenz |
+| `stride-length` | Schrittlänge |
+| `running-vertical-oscillation` | Vertikale Bewegung beim Laufen |
+| `heart-rate-notification` | Pulswarnungen |
+| `mindfulness-session` | Achtsamkeit |
+| `skin-temperature-sensors` | Hauttemperatur |
+
 ## SQLite oder Zeitreihendatenbank
 
-SQLite reicht. Messung mit einem Jahr Puls im 5-Sekunden-Takt (6,3 Mio. Werte) auf einem Windows-Notebook:
+SQLite reicht. Messung mit 60 Tagen Puls im Sekundentakt (5,2 Mio. Werte) auf einem Windows-Notebook:
 
 | Vorgang | Ergebnis |
 |---|---|
-| Dateigröße | 109 MB |
-| Ganzes Jahr schreiben | 17 s |
-| Diagramm über 1 Tag | 4 ms |
-| Diagramm über 7 Tage | 56 ms |
-| Diagramm über 30 Tage | 200 ms |
-| Diagramm über 1 Jahr | unter 1 ms |
-| Ganzes Jahr exportieren | 3 s |
+| Dateigröße | 93 MB, hochgerechnet 570 MB je Jahr |
+| Schreiben | 15 s, also 0,25 s je Tag |
+| Diagramm über 1, 7 und 30 Tage | höchstens 2 ms |
+| Diagramm über 60 Tage | unter 1 ms |
 
-Ab 45 Tagen liest das Diagramm aus der Tabelle `daily` mit fertigen Tageswerten, deshalb ist das Jahr schneller als der Monat.
+Diagramme lesen je nach Zeitraum aus drei Tabellen: `sample` mit allen Werten, `five_minutes` mit Abschnitten von 5 Minuten und ab 45 Tagen `daily` mit Tageswerten. Ohne `five_minutes` brauchte das Diagramm über 30 Tage 900 ms.
 
 Eine Zeitreihendatenbank wie TimescaleDB oder InfluxDB wäre ein zusätzlicher Dienst mit eigenem Backup und eigenen Updates. Sie lohnt sich bei vielen gleichzeitigen Nutzern oder Abfragen über Milliarden Werte. Der Port `IHealthArchive` erlaubt einen späteren Wechsel.
 
@@ -77,6 +108,7 @@ Gespeichert ist die Ortszeit in Sekunden plus Abstand zu UTC. „Schlaf am Diens
 | Gefahr | Schutz |
 |---|---|
 | Fremde im Netz | Ohne Passwort antwortet die Anwendung nur über localhost. Der Container braucht immer ein Passwort |
+| Mitbenutzer sehen fremde Daten | Eigener Zugang je Konto, geprüft an einer Stelle und mit Tests für jeden Endpunkt |
 | Passwort raten | Höchstens 10 Versuche in 5 Minuten, für alle zusammen |
 | Fremde Webseite im selben Browser | `AllowedHosts` gegen DNS-Rebinding, Prüfung der Herkunft bei Änderungen, `SameSite`-Cookies, strenge Content Security Policy |
 | Gestohlener Anmeldecode | PKCE und ein an den Browser gebundener `state` |

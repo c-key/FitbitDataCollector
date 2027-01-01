@@ -1,9 +1,9 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
-using FitbitDataCollector.Core.Ports;
-using static FitbitDataCollector.Google.JsonValues;
+using HealthDataCollector.Core.Ports;
+using static HealthDataCollector.Google.JsonValues;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <summary>Liest die feste Nutzerkennung, damit Daten verschiedener Personen nicht in einer Datenbank landen.</summary>
 public sealed class GoogleIdentityClient(HttpClient http)

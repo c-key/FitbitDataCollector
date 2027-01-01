@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace FitbitDataCollector.Tests.Web;
+namespace HealthDataCollector.Tests.Web;
 
 /// <summary>Die ganze Anwendung mit eigenem Datenordner. Nur Google ist nachgestellt.</summary>
 internal sealed class CollectorApp(IPAddress localAddress, params (string Key, string Value)[] settings) : WebApplicationFactory<Program>

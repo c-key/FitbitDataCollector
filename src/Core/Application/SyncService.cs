@@ -1,7 +1,7 @@
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
 
-namespace FitbitDataCollector.Core.Application;
+namespace HealthDataCollector.Core.Application;
 
 /// <param name="HistoryStart">Bis zu diesem Tag lädt der Abruf alte Daten nach.</param>
 /// <param name="LateDataDays">So viele Tage vor dem letzten Tag mit Daten liest der erste Lauf eines Tages erneut.</param>

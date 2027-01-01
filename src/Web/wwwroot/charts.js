@@ -52,10 +52,60 @@ function describe(series, index, data) {
 }
 
 /**
- * @param onZoom erhält Anfang und Ende des gezogenen Bereichs
+ * Zwei Finger zoomen und verschieben zugleich: Der Zeitpunkt unter jedem Finger bleibt unter dem Finger.
+ * Mit einem Finger scrollt der Browser die Seite wie gewohnt.
+ */
+function addTouchZoom(target, getRange, { onPreview, onZoom }) {
+  let gesture = null;
+  const positions = event => {
+    const { left, width } = target.getBoundingClientRect();
+    return [...event.targetTouches].slice(0, 2).map(t => (t.clientX - left) / width).sort((a, b) => a - b);
+  };
+
+  target.addEventListener('touchstart', event => {
+    if (event.targetTouches.length !== 2) {
+      return;
+    }
+
+    event.preventDefault();
+    const range = getRange();
+    gesture = { times: positions(event).map(p => range.from + p * (range.to - range.from)), range: null };
+  }, { passive: false });
+
+  target.addEventListener('touchmove', event => {
+    if (!gesture || event.targetTouches.length < 2) {
+      return;
+    }
+
+    event.preventDefault();
+    const [left, right] = positions(event);
+    const [start, end] = gesture.times;
+    const span = Math.max(end - start, 1) / Math.max(right - left, 0.02);
+    const from = start - left * span;
+    gesture.range = [from, from + span];
+    onPreview(...gesture.range);
+  }, { passive: false });
+
+  const finish = event => {
+    if (gesture && event.targetTouches.length < 2) {
+      const { range } = gesture;
+      gesture = null;
+      if (range) {
+        onZoom(...range);
+      }
+    }
+  };
+  target.addEventListener('touchend', finish);
+  target.addEventListener('touchcancel', finish);
+}
+
+/**
+ * @param onZoom erhält Anfang und Ende des gewählten Bereichs
+ * @param onPreview dasselbe laufend während einer Geste
  * @param onBack Doppelklick
  */
-export function createChart(container, readout, series, range, { onZoom, onBack }) {
+export function createChart(container, readout, series, range, { onZoom, onPreview, onBack }) {
+  let visible = range;
   const data = insertGaps(series);
   const isSum = series.aggregation === 'Sum';
   const line = color('--line');
@@ -85,7 +135,7 @@ export function createChart(container, readout, series, range, { onZoom, onBack 
       bind: { dblclick: () => () => onBack() },
     },
     scales: {
-      x: { range: () => [range.from, range.to] },
+      x: { range: () => [visible.from, visible.to] },
       y: { range: (u, min, max) => (min == null ? [0, 1] : isSum ? [0, max * 1.08 || 1] : padded(min, max)) },
     },
     axes: [
@@ -104,8 +154,13 @@ export function createChart(container, readout, series, range, { onZoom, onBack 
       }],
     },
   }, data, container);
+  addTouchZoom(plot.over, () => visible, { onPreview, onZoom });
 
   return {
+    show: next => {
+      visible = next;
+      plot.setScale('x', { min: next.from, max: next.to });
+    },
     resize: () => plot.setSize({ width: Math.max(container.clientWidth, 200), height: HEIGHT }),
     destroy: () => plot.destroy(),
   };

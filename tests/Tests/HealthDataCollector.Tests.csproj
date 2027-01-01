@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>FitbitDataCollector.Tests</AssemblyName>
-    <RootNamespace>FitbitDataCollector.Tests</RootNamespace>
+    <AssemblyName>HealthDataCollector.Tests</AssemblyName>
+    <RootNamespace>HealthDataCollector.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
@@ -16,6 +16,6 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Web/FitbitDataCollector.Web.csproj" />
+    <ProjectReference Include="../../src/Web/HealthDataCollector.Web.csproj" />
   </ItemGroup>
 </Project>

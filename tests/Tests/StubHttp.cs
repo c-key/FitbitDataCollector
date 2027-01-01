@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 
-namespace FitbitDataCollector.Tests;
+namespace HealthDataCollector.Tests;
 
 internal sealed record RecordedRequest(HttpMethod Method, Uri Uri, string Body, string? BearerToken)
 {

@@ -1,9 +1,9 @@
 using System.Text.Json;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
-using FitbitDataCollector.Google;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Google;
 
-namespace FitbitDataCollector.Tests.Classical;
+namespace HealthDataCollector.Tests.Classical;
 
 public class DataPointParserTests
 {
@@ -89,6 +89,11 @@ public class DataPointParserTests
 
         Assert.Equal(keys.Distinct(), keys);
     }
+
+    [Fact]
+    public void Beta_types_are_marked() => Assert.Equal(
+        ["heart-rate-notification", "mindfulness-session", "running-vertical-oscillation", "skin-temperature-sensors", "speed", "step-cadence", "stride-length"],
+        GoogleDataTypeCatalog.All.Select(t => t.ToDomain()).Where(t => t.IsBeta).Select(t => t.Id).Order());
 
     private static DataPoint? Parse(string typeId, string json) =>
         DataPointParser.Parse(GoogleDataTypeCatalog.All.Single(t => t.Id == typeId), JsonDocument.Parse(json).RootElement);

@@ -1,13 +1,16 @@
 using System.Globalization;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
 using Microsoft.Data.Sqlite;
 
-namespace FitbitDataCollector.Sqlite;
+namespace HealthDataCollector.Sqlite;
 
 public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQueries
 {
     private const int SecondsPerDay = 86_400;
+
+    /// <summary>Abschnitte der Tabelle five_minutes.</summary>
+    private const int CondensedSeconds = 300;
 
     /// <summary>Breiten, die auf volle Minuten und Stunden fallen, damit Balken zur Achse passen.</summary>
     private static readonly int[] BucketWidths = [1, 5, 15, 60, 300, 900, 1800, 3600, 7200, 14_400];
@@ -102,6 +105,38 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
                 r.TextOrNull(4)));
     }
 
+    public IReadOnlyList<Cadence> GetCadences()
+    {
+        using var connection = database.Open();
+        // Je Datentyp zählt die Messreihe mit den meisten Werten, die übrigen kommen im selben Takt oder seltener.
+        var busiest = connection.Query(
+            """
+            SELECT m.data_type, d.metric_id, d.day, d.n, t.total, max(d.n)
+            FROM daily d
+            JOIN metric m ON m.id = d.metric_id
+            JOIN (SELECT metric_id, max(day) AS day, sum(n) AS total FROM daily GROUP BY metric_id) t
+              ON t.metric_id = d.metric_id AND t.day = d.day
+            GROUP BY m.data_type ORDER BY m.data_type
+            """,
+            r => (Type: r.GetString(0), MetricId: r.GetInt64(1), Day: r.GetString(2).ToDay(), Count: r.GetInt64(3), Total: r.GetInt64(4)));
+        return
+        [
+            .. busiest.Select(b => new Cadence(b.Type, b.Count, ReadUsualGap(connection, b.MetricId, b.Day), b.Total)),
+        ];
+    }
+
+    private static long? ReadUsualGap(SqliteConnection connection, long metricId, DateOnly day) => connection.Query(
+        """
+        SELECT gap FROM (
+            SELECT local_ts - lag(local_ts) OVER (ORDER BY local_ts) AS gap
+            FROM sample WHERE metric_id = $id AND local_ts >= $from AND local_ts < $to)
+        WHERE gap > 0 GROUP BY gap ORDER BY count(*) DESC, gap LIMIT 1
+        """,
+        r => (long?)r.GetInt64(0),
+        ("$id", metricId),
+        ("$from", day.ToSeconds()),
+        ("$to", day.AddDays(1).ToSeconds())).SingleOrDefault();
+
     private static int ChooseBucket(Metric metric, TimeSpan span, int maxPoints)
     {
         // Summen unter einer Minute wären kleiner als die Quelle sie misst.
@@ -128,11 +163,14 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
 
     private static Series ReadBuckets(SqliteConnection connection, long id, Metric metric, DateTime from, DateTime to, int bucket)
     {
-        var aggregate = metric.Aggregation == Aggregation.Sum ? "sum" : "avg";
+        var (table, sum, count, min, max) = bucket % CondensedSeconds == 0
+            ? ("five_minutes", "sum(sum)", "sum(n)", "min(min)", "max(max)")
+            : ("sample", "sum(value)", "count(*)", "min(value)", "max(value)");
+        var value = metric.Aggregation == Aggregation.Sum ? sum : $"{sum} / {count}";
         var points = connection.Query(
             $"""
-            SELECT local_ts / $bucket * $bucket AS start, {aggregate}(value), min(value), max(value)
-            FROM sample WHERE metric_id = $id AND local_ts >= $from AND local_ts < $to
+            SELECT local_ts / $bucket * $bucket AS start, {value}, {min}, {max}
+            FROM {table} WHERE metric_id = $id AND local_ts >= $from AND local_ts < $to
             GROUP BY start ORDER BY start
             """,
             r => new SeriesPoint(r.GetInt64(0).ToLocalTime(), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3)),

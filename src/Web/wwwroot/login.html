@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Anmelden · Fitbit Data Collector</title>
+  <title>Anmelden · Health Data Collector</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="app.css">
   <script type="module" src="login.js"></script>
@@ -13,7 +13,9 @@
   <main class="login">
     <form id="login" class="panel">
       <h1>Anmelden</h1>
-      <label>Passwort <input id="password" type="password" autocomplete="current-password" required autofocus></label>
+      <label>Konto <input id="name" autocomplete="username" maxlength="40" autofocus></label>
+      <p class="hint">Als Verwalter leer lassen.</p>
+      <label>Passwort <input id="password" type="password" autocomplete="current-password" required></label>
       <p id="error" class="error" role="alert"></p>
       <button type="submit" class="primary">Anmelden</button>
     </form>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Fitbit Data Collector</title>
+  <title>Health Data Collector</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="vendor/uplot-1.6.32/uPlot.min.css">
   <link rel="stylesheet" href="app.css">
@@ -12,9 +12,10 @@
 </head>
 <body>
   <header>
-    <h1>Fitbit Data Collector</h1>
+    <h1>Health Data Collector</h1>
     <label>Konto <select id="account"></select></label>
     <button id="add-account" type="button">Konto hinzufügen</button>
+    <button id="access" type="button" hidden>Passwort</button>
     <span class="spacer"></span>
     <span id="status" role="status"></span>
     <button id="sync" type="button">Jetzt abrufen</button>
@@ -51,7 +52,8 @@
       <div id="metrics"></div>
     </details>
 
-    <p class="hint">In einem Diagramm ziehen vergrößert alle Diagramme, ein Doppelklick geht einen Schritt zurück.</p>
+    <p class="hint mouse">In einem Diagramm ziehen vergrößert alle Diagramme, ein Doppelklick geht einen Schritt zurück.</p>
+    <p class="hint touch">Zwei Finger in einem Diagramm zoomen und verschieben alle Diagramme, doppelt tippen geht einen Schritt zurück.</p>
     <section id="charts" aria-label="Diagramme"></section>
 
     <section class="panel" id="sleep-panel" hidden>
@@ -78,11 +80,12 @@
       </div>
     </section>
 
-    <details class="panel">
+    <details class="panel" id="types-panel">
       <summary>Stand der Datentypen</summary>
+      <p class="hint">Takt ist der häufigste Abstand zweier Werte am letzten Tag mit Daten. Beta heißt: Google kann Aufbau und Werte dieses Datentyps noch ändern.</p>
       <div class="scroll">
         <table>
-          <thead><tr><th>Datentyp</th><th>Gruppe</th><th>Abgerufen</th><th>Letzter Erfolg</th><th>Hinweis</th></tr></thead>
+          <thead><tr><th>Datentyp</th><th>Gruppe</th><th>Abgerufen</th><th>Takt</th><th class="number">Werte am letzten Tag</th><th class="number">Werte gesamt</th><th>Letzter Erfolg</th><th>Hinweis</th></tr></thead>
           <tbody id="types"></tbody>
         </table>
       </div>
@@ -98,6 +101,20 @@
       <div class="group">
         <button type="submit" class="primary">Anlegen</button>
         <button type="button" id="account-cancel">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="access-dialog">
+    <form method="dialog" id="access-form">
+      <h2 id="access-title"></h2>
+      <p id="access-hint"></p>
+      <label>Neues Passwort <input id="access-password" type="password" minlength="12" maxlength="200" required autocomplete="new-password"></label>
+      <p id="access-error" class="error" role="alert"></p>
+      <div class="group">
+        <button type="submit" class="primary">Speichern</button>
+        <button type="button" id="access-remove">Zugang sperren</button>
+        <button type="button" id="access-cancel">Abbrechen</button>
       </div>
     </form>
   </dialog>

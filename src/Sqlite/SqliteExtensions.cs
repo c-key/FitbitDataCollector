@@ -1,7 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 
-namespace FitbitDataCollector.Sqlite;
+namespace HealthDataCollector.Sqlite;
 
 internal static class SqliteExtensions
 {

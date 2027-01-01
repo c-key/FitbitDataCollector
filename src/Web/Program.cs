@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using FitbitDataCollector.Core.Ports;
-using FitbitDataCollector.Google;
-using FitbitDataCollector.Web;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Google;
+using HealthDataCollector.Web;
 using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -25,7 +25,7 @@ services.AddSingleton(options);
 services.AddSingleton(google);
 
 var protection = services.AddDataProtection()
-    .SetApplicationName("FitbitDataCollector")
+    .SetApplicationName("HealthDataCollector")
     .PersistKeysToFileSystem(new DirectoryInfo(options.ResolvedKeysDirectory));
 if (OperatingSystem.IsWindows())
 {
@@ -40,6 +40,7 @@ services.AddSingleton<IRecordReader, GoogleRecordReader>();
 // Quelle, Datenbank und Abruf entstehen je Konto in der AccountFactory.
 services.AddSingleton<AccountFactory>();
 services.AddSingleton<AccountRegistry>();
+services.AddSingleton<AccountAccess>();
 services.AddHostedService(s => s.GetRequiredService<AccountRegistry>());
 
 services.ConfigureHttpJsonOptions(json => json.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.Never);
@@ -55,7 +56,7 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapLogin(options);
+app.MapLogin();
 app.MapGoogle();
 app.MapData();
 

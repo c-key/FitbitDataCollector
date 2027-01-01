@@ -1,4 +1,4 @@
-namespace FitbitDataCollector.Core.Domain;
+namespace HealthDataCollector.Core.Domain;
 
 /// <summary>Zeitraum in ganzen Ortstagen, <paramref name="End"/> zählt nicht mehr dazu.</summary>
 public readonly record struct DayRange(DateOnly Start, DateOnly End)

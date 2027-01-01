@@ -1,13 +1,10 @@
 using System.Net;
-using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 /// <summary>
 /// Schützt die Oberfläche: Passwort für Zugriffe aus dem Netz, Abwehr fremder Webseiten, Sicherheits-Header.
@@ -30,6 +27,16 @@ internal static class AccessControl
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 return Task.CompletedTask;
             };
+            cookie.Events.OnValidatePrincipal = context =>
+            {
+                if (context.Principal is not { } user
+                    || !context.HttpContext.RequestServices.GetRequiredService<AccountAccess>().IsCurrent(user))
+                {
+                    context.RejectPrincipal();
+                }
+
+                return Task.CompletedTask;
+            };
         });
 
         services.AddAuthorization(authorization =>
@@ -43,7 +50,7 @@ internal static class AccessControl
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            // Bewusst für alle zusammen: Es gibt nur einen Nutzer, und hinter Docker sehen alle Adressen gleich aus.
+            // Bewusst für alle zusammen: Hinter Docker sehen alle Adressen gleich aus, und ein Limit je Name ließe sich umgehen.
             limiter.AddPolicy(LoginLimit, _ => RateLimitPartition.GetFixedWindowLimiter(
                 LoginLimit, _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) }));
         });
@@ -88,18 +95,16 @@ internal static class AccessControl
         return Task.CompletedTask;
     });
 
-    public static void MapLogin(this IEndpointRouteBuilder app, CollectorOptions options)
+    public static void MapLogin(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/login", async (HttpContext context, LoginRequest login) =>
+        app.MapPost("/login", async (HttpContext context, LoginRequest login, AccountAccess access) =>
         {
-            if (options.Password.Length == 0 || !Matches(login.Password, options.Password))
+            if (access.Authenticate(login.Name, login.Password) is not { } user)
             {
                 return Results.Unauthorized();
             }
 
-            var identity = new ClaimsIdentity(
-                [new Claim(ClaimTypes.Name, "owner")], CookieAuthenticationDefaults.AuthenticationScheme);
-            await context.SignInAsync(new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
+            await context.SignInAsync(user, new AuthenticationProperties { IsPersistent = true });
             return Results.NoContent();
         }).AllowAnonymous().RequireRateLimiting(LoginLimit);
 
@@ -124,9 +129,5 @@ internal static class AccessControl
             || (Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.Authority == request.Host.Value);
     }
 
-    private static bool Matches(string? given, string expected) =>
-        CryptographicOperations.FixedTimeEquals(
-            SHA256.HashData(Encoding.UTF8.GetBytes(given ?? "")), SHA256.HashData(Encoding.UTF8.GetBytes(expected)));
-
-    internal sealed record LoginRequest(string? Password);
+    internal sealed record LoginRequest(string? Name, string? Password);
 }

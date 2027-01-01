@@ -2,10 +2,10 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using FitbitDataCollector.Core.Ports;
-using static FitbitDataCollector.Google.JsonValues;
+using HealthDataCollector.Core.Ports;
+using static HealthDataCollector.Google.JsonValues;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <summary>OAuth 2.0 Authorization Code Flow mit PKCE, nur mit Leserechten.</summary>
 public sealed class GoogleOAuthClient(HttpClient http, GoogleOptions options, TimeProvider time)

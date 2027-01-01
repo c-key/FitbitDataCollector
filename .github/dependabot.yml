@@ -11,3 +11,7 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # Das Projekt baut für net10.0. Neue Hauptversionen von .NET kommen von Hand.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

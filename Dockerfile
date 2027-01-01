@@ -18,4 +18,4 @@ ENV Urls=http://+:5080 \
     Collector__KeysDirectory=/keys
 EXPOSE 5080
 USER $APP_UID
-ENTRYPOINT ["dotnet", "FitbitDataCollector.dll"]
+ENTRYPOINT ["dotnet", "HealthDataCollector.dll"]

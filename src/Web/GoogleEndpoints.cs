@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using FitbitDataCollector.Core.Ports;
-using FitbitDataCollector.Google;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Google;
 using Microsoft.AspNetCore.DataProtection;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 /// <summary>Verbindet ein Konto mit Google und trennt es wieder.</summary>
 internal static class GoogleEndpoints
@@ -24,13 +24,13 @@ internal static class GoogleEndpoints
     private static IResult Login(
         HttpContext context,
         string account,
-        AccountRegistry accounts,
+        AccountAccess access,
         CollectorOptions collector,
         GoogleOptions options,
         GoogleOAuthClient oauth,
         IDataProtectionProvider protection)
     {
-        if (accounts.Find(account) is not { } found)
+        if (access.Find(context.User, account) is not { } found)
         {
             return Results.NotFound();
         }

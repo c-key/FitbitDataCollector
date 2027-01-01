@@ -1,6 +1,6 @@
-using FitbitDataCollector.Core.Domain;
+using HealthDataCollector.Core.Domain;
 
-namespace FitbitDataCollector.Core.Ports;
+namespace HealthDataCollector.Core.Ports;
 
 /// <summary>Woher die Gesundheitsdaten kommen.</summary>
 public interface IHealthSource

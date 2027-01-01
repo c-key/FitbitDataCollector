@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>HealthDataCollector</AssemblyName>
+    <RootNamespace>HealthDataCollector.Web</RootNamespace>
+    <UserSecretsId>health-data-collector</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/HealthDataCollector.Core.csproj" />
+    <ProjectReference Include="../Google/HealthDataCollector.Google.csproj" />
+    <ProjectReference Include="../Sqlite/HealthDataCollector.Sqlite.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="HealthDataCollector.Tests" />
+  </ItemGroup>
+</Project>

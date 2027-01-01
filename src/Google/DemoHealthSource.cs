@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <summary>
 /// Erfundene Daten zum Ausprobieren ohne Google-Konto. Schlaf und Training laufen als Google-JSON durch den echten Parser.

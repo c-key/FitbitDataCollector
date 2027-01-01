@@ -1,7 +1,7 @@
 using System.Text.Json;
-using FitbitDataCollector.Core.Domain;
+using HealthDataCollector.Core.Domain;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <summary>Abrufmethode der Google Health API.</summary>
 internal enum FetchMode
@@ -54,5 +54,5 @@ internal sealed record GoogleDataType(
 
     public string FilterPrefix => Id.Replace('-', '_');
 
-    public DataType ToDomain() => new(Id, Group, ChunkDays, [.. Metrics.Select(m => m.Metric)]);
+    public DataType ToDomain() => new(Id, Group, ChunkDays, [.. Metrics.Select(m => m.Metric)], ApiVersion != "v4");
 }

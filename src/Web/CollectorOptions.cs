@@ -1,21 +1,21 @@
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 public sealed class CollectorOptions
 {
-    /// <summary>Leer heißt: %LOCALAPPDATA%\FitbitDataCollector, unter Linux ~/.local/share/FitbitDataCollector.</summary>
+    /// <summary>Leer heißt: %LOCALAPPDATA%\HealthDataCollector, unter Linux ~/.local/share/HealthDataCollector.</summary>
     public string DataDirectory { get; set; } = "";
 
     /// <summary>Schlüssel für das verschlüsselte Google-Token. Leer heißt: Unterordner „keys“ im Datenordner.</summary>
     public string KeysDirectory { get; set; } = "";
 
-    /// <summary>Ältester Tag, der nachgeladen wird. Leer heißt: ein Jahr zurück.</summary>
+    /// <summary>Ältester Tag, der nachgeladen wird. Leer heißt: drei Jahre zurück.</summary>
     public DateOnly? HistoryStart { get; set; }
 
     public int SyncIntervalMinutes { get; set; } = 60;
 
     public int LateDataDays { get; set; } = 7;
 
-    /// <summary>Pflicht, sobald die Anwendung nicht nur über localhost erreichbar ist.</summary>
+    /// <summary>Passwort des Verwalters. Pflicht, sobald die Anwendung nicht nur über localhost erreichbar ist.</summary>
     public string Password { get; set; } = "";
 
     /// <summary>Zeigt erfundene Konten aus einem eigenen Ordner und spricht nicht mit Google.</summary>
@@ -25,7 +25,7 @@ public sealed class CollectorOptions
         ? Path.GetFullPath(DataDirectory)
         : Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
-            "FitbitDataCollector");
+            "HealthDataCollector");
 
     /// <summary>Je Konto ein Unterordner. Erfundene Daten liegen nie neben echten.</summary>
     public string AccountsDirectory => Path.Combine(ResolvedDataDirectory, Demo ? "demo" : "accounts");
@@ -46,9 +46,9 @@ public sealed class CollectorOptions
             throw new InvalidOperationException("Collector:LateDataDays muss zwischen 0 und 30 liegen.");
         }
 
-        if (Password.Length is > 0 and < 12)
+        if (Password.Length is > 0 and < AccountAccess.MinPasswordLength)
         {
-            throw new InvalidOperationException("Collector:Password braucht mindestens 12 Zeichen.");
+            throw new InvalidOperationException($"Collector:Password braucht mindestens {AccountAccess.MinPasswordLength} Zeichen.");
         }
     }
 }

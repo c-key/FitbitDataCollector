@@ -1,6 +1,6 @@
-using FitbitDataCollector.Core.Ports;
+using HealthDataCollector.Core.Ports;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <summary>Liefert ein gültiges Access-Token und erneuert es bei Bedarf.</summary>
 public sealed class AccessTokenProvider(ITokenStore store, GoogleOAuthClient oauth, TimeProvider time) : IDisposable

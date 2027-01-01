@@ -1,6 +1,6 @@
-using FitbitDataCollector.Core.Domain;
+using HealthDataCollector.Core.Domain;
 
-namespace FitbitDataCollector.Core.Ports;
+namespace HealthDataCollector.Core.Ports;
 
 /// <summary>Übersetzt gespeicherte Originale. Nur die Quelle kennt ihr eigenes Format.</summary>
 public interface IRecordReader

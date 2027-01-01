@@ -1,11 +1,11 @@
-using FitbitDataCollector.Core.Application;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
+using HealthDataCollector.Core.Application;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
-namespace FitbitDataCollector.Tests.London;
+namespace HealthDataCollector.Tests.London;
 
 /// <summary>Prüft, in welcher Reihenfolge und mit welchen Aufträgen der Anwendungsfall seine Ports benutzt.</summary>
 public sealed class SyncServiceTests : IDisposable

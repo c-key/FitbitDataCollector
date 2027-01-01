@@ -1,6 +1,6 @@
-using FitbitDataCollector.Core.Domain;
+using HealthDataCollector.Core.Domain;
 
-namespace FitbitDataCollector.Core.Ports;
+namespace HealthDataCollector.Core.Ports;
 
 /// <summary>Schreibseite des Speichers, nur der Abruf benutzt sie.</summary>
 public interface IHealthArchive

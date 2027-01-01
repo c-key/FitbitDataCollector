@@ -526,27 +526,27 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
-      "FitbitDataCollector": {
+      "HealthDataCollector": {
         "type": "Project",
         "dependencies": {
-          "FitbitDataCollector.Core": "[1.0.0, )",
-          "FitbitDataCollector.Google": "[1.0.0, )",
-          "FitbitDataCollector.Sqlite": "[1.0.0, )"
+          "HealthDataCollector.Core": "[1.0.0, )",
+          "HealthDataCollector.Google": "[1.0.0, )",
+          "HealthDataCollector.Sqlite": "[1.0.0, )"
         }
       },
-      "fitbitdatacollector.core": {
+      "healthdatacollector.core": {
         "type": "Project"
       },
-      "fitbitdatacollector.google": {
+      "healthdatacollector.google": {
         "type": "Project",
         "dependencies": {
-          "FitbitDataCollector.Core": "[1.0.0, )"
+          "HealthDataCollector.Core": "[1.0.0, )"
         }
       },
-      "fitbitdatacollector.sqlite": {
+      "healthdatacollector.sqlite": {
         "type": "Project",
         "dependencies": {
-          "FitbitDataCollector.Core": "[1.0.0, )",
+          "HealthDataCollector.Core": "[1.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )"
         }
       },

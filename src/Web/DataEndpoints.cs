@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Text;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
-using FitbitDataCollector.Google;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Google;
+using Microsoft.AspNetCore.Authentication;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 /// <summary>
 /// Lese-API für die Oberfläche und eigene Auswertungen.
@@ -19,35 +21,47 @@ internal static class DataEndpoints
     {
         app.MapGet("/healthz", () => "ok").AllowAnonymous();
 
-        app.MapGet("/api/accounts", (AccountRegistry accounts, CollectorOptions options, GoogleOptions google) => new
+        app.MapGet("/api/accounts", (ClaimsPrincipal user, AccountAccess access, CollectorOptions options, GoogleOptions google) => new
         {
             options.Demo,
             HasPassword = options.Password.Length > 0,
+            IsAdmin = access.IsAdmin(user),
             Configured = options.Demo || google.IsConfigured,
-            Accounts = accounts.All.Select(a => new { a.Id, a.Name }),
+            Accounts = access.Visible(user).Select(a => new { a.Id, a.Name, HasAccess = a.PasswordHash is not null }),
         });
-        app.MapPost("/api/accounts", (NewAccount request, CollectorOptions options, AccountRegistry accounts) =>
-            !options.Demo && accounts.TryAdd(request.Name, out var account)
+        app.MapPost("/api/accounts", (
+            NewAccount request, ClaimsPrincipal user, AccountAccess access, CollectorOptions options, AccountRegistry accounts) =>
+        {
+            if (!access.IsAdmin(user))
+            {
+                return Forbidden();
+            }
+
+            return !options.Demo && accounts.TryAdd(request.Name, out var account)
                 ? Results.Ok(new { account.Id, account.Name })
-                : Results.BadRequest(new { error = "Der Name ist leer, zu lang oder schon vergeben." }));
+                : Results.BadRequest(new { error = "Der Name ist leer, zu lang oder schon vergeben." });
+        });
 
         var api = app.MapGroup("/api/accounts/{accountId}");
         api.MapGet("/status", GetStatusAsync);
+        api.MapPost("/password", SetPasswordAsync);
+        api.MapDelete("/password", (Account account, ClaimsPrincipal user, AccountAccess access) =>
+        {
+            if (!access.IsAdmin(user))
+            {
+                return Forbidden();
+            }
+
+            account.SetPasswordHash(null);
+            return Results.NoContent();
+        });
         api.MapPost("/sync", (Account account) =>
         {
             account.RequestRun();
             return Results.Accepted();
         });
-        api.MapGet("/metrics", (Account account) => account.Queries.GetMetrics().Select(m => new
-        {
-            m.Metric.Key,
-            m.Metric.Label,
-            m.Metric.Unit,
-            m.Group,
-            m.FirstDay,
-            m.LastDay,
-            m.LastDayValue,
-        }));
+        api.MapGet("/metrics", GetMetrics);
+        api.MapGet("/cadences", (Account account) => account.Queries.GetCadences());
         api.MapGet("/series", GetSeries);
         api.MapGet("/sleep", GetSleep);
         api.MapGet("/exercises", GetExercises);
@@ -55,6 +69,24 @@ internal static class DataEndpoints
             ? Results.File(Encoding.UTF8.GetBytes(tcx), "application/vnd.garmin.tcx+xml", "training.tcx")
             : Results.NotFound());
         api.MapGet("/export.csv", Export);
+    }
+
+    /// <summary>Der Verwalter setzt das Passwort jedes Kontos, ein Kontozugang nur das eigene.</summary>
+    private static async Task<IResult> SetPasswordAsync(Account account, NewPassword request, HttpContext context, AccountAccess access)
+    {
+        if (!AccountAccess.IsAcceptable(request.Password))
+        {
+            return Results.BadRequest(new { error = $"Das Passwort braucht mindestens {AccountAccess.MinPasswordLength} Zeichen." });
+        }
+
+        var hash = AccountAccess.Hash(request.Password!);
+        account.SetPasswordHash(hash);
+        if (!access.IsAdmin(context.User))
+        {
+            await context.SignInAsync(AccountAccess.CreateUser(account.Id, hash), new AuthenticationProperties { IsPersistent = true });
+        }
+
+        return Results.NoContent();
     }
 
     private static async Task<object> GetStatusAsync(Account account, CancellationToken cancellationToken)
@@ -71,6 +103,7 @@ internal static class DataEndpoints
             {
                 t.Id,
                 t.Group,
+                Beta = t.IsBeta,
                 Granted = granted.Contains(t.Id),
                 outcomes.GetValueOrDefault(t.Id)?.From,
                 outcomes.GetValueOrDefault(t.Id)?.Until,
@@ -78,6 +111,22 @@ internal static class DataEndpoints
                 outcomes.GetValueOrDefault(t.Id)?.LastError,
             }),
         };
+    }
+
+    private static object GetMetrics(Account account)
+    {
+        var beta = account.Source.DataTypes.Where(t => t.IsBeta).SelectMany(t => t.Metrics).Select(m => m.Key).ToHashSet();
+        return account.Queries.GetMetrics().Select(m => new
+        {
+            m.Metric.Key,
+            m.Metric.Label,
+            m.Metric.Unit,
+            m.Group,
+            Beta = beta.Contains(m.Metric.Key),
+            m.FirstDay,
+            m.LastDay,
+            m.LastDayValue,
+        });
     }
 
     private static IResult GetSeries(Account account, string metric, long from, long to, int? points)
@@ -178,6 +227,9 @@ internal static class DataEndpoints
         return true;
     }
 
+    private static IResult Forbidden() =>
+        Results.Json(new { error = "Das darf nur der Verwalter." }, statusCode: StatusCodes.Status403Forbidden);
+
     private static IResult InvalidRange() => Results.BadRequest(new { error = "Ungültiger Zeitraum." });
 
     private static DateTime FromSeconds(long seconds) => DateTime.SpecifyKind(DateTime.UnixEpoch.AddSeconds(seconds), DateTimeKind.Unspecified);
@@ -185,4 +237,6 @@ internal static class DataEndpoints
     private static long ToSeconds(DateTime local) => (long)(local - DateTime.UnixEpoch).TotalSeconds;
 
     internal sealed record NewAccount(string? Name);
+
+    internal sealed record NewPassword(string? Password);
 }

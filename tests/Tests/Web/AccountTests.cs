@@ -2,11 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using FitbitDataCollector.Web;
+using HealthDataCollector.Web;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace FitbitDataCollector.Tests.Web;
+namespace HealthDataCollector.Tests.Web;
 
 public class AccountTests
 {

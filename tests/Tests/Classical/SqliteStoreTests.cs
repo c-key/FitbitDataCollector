@@ -1,7 +1,7 @@
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Sqlite;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Sqlite;
 
-namespace FitbitDataCollector.Tests.Classical;
+namespace HealthDataCollector.Tests.Classical;
 
 /// <summary>Schreib- und Leseseite zusammen an einer echten Datenbankdatei.</summary>
 public sealed class SqliteStoreTests : IDisposable
@@ -69,6 +69,33 @@ public sealed class SqliteStoreTests : IDisposable
         Assert.Equal(60, series.BucketSeconds);
         Assert.Equal(60, series.Points.Count);
         Assert.Equal(new(start, 60.5, 60, 61), series.Points[0]);
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(3600)]
+    public void Condensed_values_match_the_original_ones(int bucket)
+    {
+        // Ungleich viele Werte je fünf Minuten: Ein Mittel aus Mitteln wäre hier falsch.
+        var start = Day.ToDateTime(new TimeOnly(8, 0));
+        double[] values = [60, 62, 64, 100];
+        int[] seconds = [0, 1, 2, 400];
+        _archive.ReplaceDays(Heart, [Point(Heart, start, 1)]);
+        _archive.ReplaceDays(Heart, [.. values.Zip(seconds, (value, second) => Point(Heart, start.AddSeconds(second), value))]);
+
+        var first = _queries.GetSeries("heart_rate", start, start.AddSeconds(bucket * 10), maxPoints: 10)!.Points[0];
+
+        var inBucket = values.Where((_, i) => seconds[i] < bucket).ToList();
+        Assert.Equal(new(start, inBucket.Average(), inBucket.Min(), inBucket.Max()), first);
+    }
+
+    [Fact]
+    public void Cadence_is_the_usual_gap_on_the_last_day()
+    {
+        _archive.ReplaceDays(Heart, [At(Heart, 8, 0, 60), At(Heart, 9, 1, 60), .. Enumerable.Range(0, 5).Select(s => Point(Heart, Day.AddDays(1).ToDateTime(default).AddSeconds(s * 5), 60))]);
+        _archive.ReplaceDays(Steps, [At(Steps, 8, 0, 100)]);
+
+        Assert.Equal([new("heart-rate", 6, 5, 7), new("steps", 1, null, 1)], _queries.GetCadences());
     }
 
     [Fact]

@@ -99,6 +99,13 @@ fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
 .chart-head a { margin-left: auto; }
 .readout { font-variant-numeric: tabular-nums; }
 .plot { overflow: hidden; }
+.plot .u-over { touch-action: pan-y; }
+.badge { border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: .75rem; color: var(--muted); }
+.hint.touch { display: none; }
+@media (pointer: coarse) {
+  .hint.touch { display: block; }
+  .hint.mouse { display: none; }
+}
 .u-select { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 #sleep svg { width: 100%; height: auto; font-size: 13px; fill: var(--text); }
@@ -121,4 +128,5 @@ th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var
 dialog { background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 10px; max-width: 420px; }
 dialog::backdrop { background: #0007; }
 .login { min-height: 100vh; grid-template-columns: auto; place-content: center; }
+.login input { width: 100%; }
 .login form { display: grid; gap: 12px; min-width: 300px; }

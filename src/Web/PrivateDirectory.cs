@@ -1,7 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 /// <summary>Legt Ordner an, die nur das eigene Benutzerkonto lesen darf.</summary>
 internal static class PrivateDirectory

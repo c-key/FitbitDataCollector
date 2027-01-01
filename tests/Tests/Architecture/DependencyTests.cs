@@ -1,10 +1,10 @@
 using System.Reflection;
-using FitbitDataCollector.Core.Application;
-using FitbitDataCollector.Core.Ports;
-using FitbitDataCollector.Google;
-using FitbitDataCollector.Sqlite;
+using HealthDataCollector.Core.Application;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Google;
+using HealthDataCollector.Sqlite;
 
-namespace FitbitDataCollector.Tests.Architecture;
+namespace HealthDataCollector.Tests.Architecture;
 
 /// <summary>Hält die Richtung der Abhängigkeiten fest: Adapter kennen den Kern, nie umgekehrt und nie einander.</summary>
 public class DependencyTests
@@ -41,11 +41,11 @@ public class DependencyTests
     [Fact]
     public void Domain_does_not_use_ports_or_use_cases()
     {
-        var domain = Core.GetTypes().Where(t => t.Namespace == "FitbitDataCollector.Core.Domain");
+        var domain = Core.GetTypes().Where(t => t.Namespace == "HealthDataCollector.Core.Domain");
         var used = domain.SelectMany(t => t.GetProperties(All).Select(p => p.PropertyType)
             .Concat(t.GetMethods(All).SelectMany(m => m.GetParameters().Select(p => p.ParameterType).Append(m.ReturnType))));
 
-        Assert.DoesNotContain(used, t => t.Namespace is "FitbitDataCollector.Core.Ports" or "FitbitDataCollector.Core.Application");
+        Assert.DoesNotContain(used, t => t.Namespace is "HealthDataCollector.Core.Ports" or "HealthDataCollector.Core.Application");
     }
 
     [Fact]
@@ -61,5 +61,5 @@ public class DependencyTests
 
     private static IEnumerable<string> References(Assembly assembly) => assembly.GetReferencedAssemblies().Select(a => a.Name!);
 
-    private static bool IsOwn(string name) => name.StartsWith("FitbitDataCollector", StringComparison.Ordinal);
+    private static bool IsOwn(string name) => name.StartsWith("HealthDataCollector", StringComparison.Ordinal);
 }

@@ -1,4 +1,4 @@
-namespace FitbitDataCollector.Tests;
+namespace HealthDataCollector.Tests;
 
 internal sealed class TemporaryDirectory : IDisposable
 {

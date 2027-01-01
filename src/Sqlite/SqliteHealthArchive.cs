@@ -1,9 +1,9 @@
 using System.Globalization;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
 using Microsoft.Data.Sqlite;
 
-namespace FitbitDataCollector.Sqlite;
+namespace HealthDataCollector.Sqlite;
 
 public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchive
 {
@@ -22,7 +22,7 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
         DeleteDays(connection, transaction, type.Id, metricIds.Values, days);
         InsertSamples(connection, transaction, metricIds, points);
         InsertRecords(connection, transaction, type.Id, points);
-        UpdateDailyValues(connection, transaction, metricIds.Values, days);
+        UpdateCondensedValues(connection, transaction, metricIds.Values, days);
         transaction.Commit();
     }
 
@@ -193,7 +193,7 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
         }
     }
 
-    private static void UpdateDailyValues(
+    private static void UpdateCondensedValues(
         SqliteConnection connection, SqliteTransaction transaction, IEnumerable<long> metricIds, List<DateOnly> days)
     {
         var ids = metricIds.ToList();
@@ -208,6 +208,11 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
                     SELECT metric_id, $day, count(*), min(value), max(value), avg(value), sum(value)
                     FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end
                     GROUP BY metric_id;
+                    DELETE FROM five_minutes WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end;
+                    INSERT INTO five_minutes (metric_id, local_ts, n, min, max, sum)
+                    SELECT metric_id, local_ts / 300 * 300, count(*), min(value), max(value), sum(value)
+                    FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end
+                    GROUP BY 1, 2;
                     """,
                     transaction,
                     ("$id", id),

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
-namespace FitbitDataCollector.Tests.Web;
+namespace HealthDataCollector.Tests.Web;
 
 public class AccessControlTests
 {

@@ -1,8 +1,8 @@
 using System.Text.Json;
-using FitbitDataCollector.Core.Domain;
-using static FitbitDataCollector.Google.JsonValues;
+using HealthDataCollector.Core.Domain;
+using static HealthDataCollector.Google.JsonValues;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <summary>
 /// Alle Datentypen, die die Google Health API laut Doku zum Lesen anbietet.

@@ -3,11 +3,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
-using static FitbitDataCollector.Google.JsonValues;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
+using static HealthDataCollector.Google.JsonValues;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <remarks>https://developers.google.com/health/reference/rest/v4/users.dataTypes.dataPoints</remarks>
 public sealed class GoogleHealthSource(HttpClient http, AccessTokenProvider tokens, TimeProvider time)

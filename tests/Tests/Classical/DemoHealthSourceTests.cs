@@ -1,10 +1,10 @@
-using FitbitDataCollector.Core.Application;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Google;
-using FitbitDataCollector.Sqlite;
+using HealthDataCollector.Core.Application;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Google;
+using HealthDataCollector.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
-namespace FitbitDataCollector.Tests.Classical;
+namespace HealthDataCollector.Tests.Classical;
 
 /// <summary>Abruf, Parser und Speicher ohne Test-Doubles, nur die Uhr steht still.</summary>
 public class DemoHealthSourceTests

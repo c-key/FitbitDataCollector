@@ -1,9 +1,10 @@
 using System.Text.Json;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 /// <param name="GoogleUserId">Kennung des Google-Kontos, null bis zur ersten Anmeldung.</param>
-internal sealed record AccountProfile(string Name, string? GoogleUserId);
+/// <param name="PasswordHash">null, solange das Konto keinen eigenen Zugang hat.</param>
+internal sealed record AccountProfile(string Name, string? GoogleUserId, string? PasswordHash = null);
 
 /// <summary>Alles zu einem Konto liegt in einem eigenen Ordner: Profil, Datenbank und verschlüsseltes Google-Token.</summary>
 internal sealed class AccountFolder
@@ -11,6 +12,7 @@ internal sealed class AccountFolder
     private const string ProfileFile = "account.json";
 
     private readonly string _path;
+    private readonly Lock _lock = new();
 
     private AccountFolder(string path, AccountProfile profile)
     {
@@ -42,15 +44,19 @@ internal sealed class AccountFolder
         var path = Path.Combine(root, id);
         PrivateDirectory.Ensure(path);
         var folder = new AccountFolder(path, new AccountProfile(name, GoogleUserId: null));
-        folder.Save(folder.Profile);
+        folder.Update(profile => profile);
         return folder;
     }
 
-    public void Save(AccountProfile profile)
+    public void Update(Func<AccountProfile, AccountProfile> change)
     {
-        var file = Path.Combine(_path, ProfileFile);
-        File.WriteAllBytes(file + ".tmp", JsonSerializer.SerializeToUtf8Bytes(profile));
-        File.Move(file + ".tmp", file, overwrite: true);
-        Profile = profile;
+        lock (_lock)
+        {
+            var profile = change(Profile);
+            var file = Path.Combine(_path, ProfileFile);
+            File.WriteAllBytes(file + ".tmp", JsonSerializer.SerializeToUtf8Bytes(profile));
+            File.Move(file + ".tmp", file, overwrite: true);
+            Profile = profile;
+        }
     }
 }

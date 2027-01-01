@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 /// <summary>
 /// Liest Werte aus Google-JSON. Google liefert int64 als Zeichenkette und Dauern als „90s“,

@@ -1,9 +1,9 @@
 using System.Text.Json;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
-using static FitbitDataCollector.Google.JsonValues;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
+using static HealthDataCollector.Google.JsonValues;
 
-namespace FitbitDataCollector.Google;
+namespace HealthDataCollector.Google;
 
 public sealed class GoogleRecordReader : IRecordReader
 {

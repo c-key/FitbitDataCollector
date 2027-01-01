@@ -37,19 +37,19 @@
           "SQLitePCLRaw.core": "2.1.14"
         }
       },
-      "fitbitdatacollector.core": {
+      "healthdatacollector.core": {
         "type": "Project"
       },
-      "fitbitdatacollector.google": {
+      "healthdatacollector.google": {
         "type": "Project",
         "dependencies": {
-          "FitbitDataCollector.Core": "[1.0.0, )"
+          "HealthDataCollector.Core": "[1.0.0, )"
         }
       },
-      "fitbitdatacollector.sqlite": {
+      "healthdatacollector.sqlite": {
         "type": "Project",
         "dependencies": {
-          "FitbitDataCollector.Core": "[1.0.0, )",
+          "HealthDataCollector.Core": "[1.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )"
         }
       },

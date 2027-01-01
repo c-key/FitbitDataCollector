@@ -1,6 +1,6 @@
-using FitbitDataCollector.Core.Domain;
+using HealthDataCollector.Core.Domain;
 
-namespace FitbitDataCollector.Tests.Classical;
+namespace HealthDataCollector.Tests.Classical;
 
 public class SyncProgressTests
 {

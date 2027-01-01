@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using FitbitDataCollector.Google;
+using HealthDataCollector.Google;
 using Microsoft.AspNetCore.DataProtection;
 
-namespace FitbitDataCollector.Web;
+namespace HealthDataCollector.Web;
 
 /// <summary>Legt das Google-Token verschlüsselt als Datei ab.</summary>
 internal sealed partial class ProtectedTokenStore(string path, IDataProtectionProvider protection, ILogger<ProtectedTokenStore> logger)

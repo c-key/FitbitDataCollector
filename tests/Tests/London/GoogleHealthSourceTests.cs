@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
-using FitbitDataCollector.Core.Domain;
-using FitbitDataCollector.Core.Ports;
-using FitbitDataCollector.Google;
+using HealthDataCollector.Core.Domain;
+using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Google;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
-namespace FitbitDataCollector.Tests.London;
+namespace HealthDataCollector.Tests.London;
 
 /// <summary>Welche Anfragen gehen an Google, und wie reagiert der Adapter auf Antworten?</summary>
 public sealed class GoogleHealthSourceTests : IDisposable
