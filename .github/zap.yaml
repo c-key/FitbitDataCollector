@@ -1,0 +1,43 @@
+# Aktiver Scan gegen den Demo-Container. ZAP läuft im Netz des Containers und kommt deshalb über localhost an,
+# ohne Passwort. So erreicht der Scan alle Endpunkte. Den Schutz durch die Anmeldung prüfen die Tests in tests/Tests/Web.
+env:
+  contexts:
+    - name: collector
+      urls: ['http://localhost:5080']
+  parameters: { failOnError: true, progressToStdout: true }
+jobs:
+  - type: alertFilter
+    alertFilters:
+      # Statt Tokens prüft UseSameOriginForChanges bei jeder Änderung Sec-Fetch-Site und Origin, abgedeckt durch AccessControlTests.
+      - { ruleId: 10202, newRisk: 'False Positive' }
+      # Die Zeitachse der Diagramme besteht aus Unix-Zeiten.
+      - { ruleId: 10096, newRisk: 'False Positive' }
+  - type: spider
+    parameters: { context: collector, maxDuration: 1 }
+  # Die Oberfläche ruft diese Adressen per JavaScript auf, der Spider findet sie nicht.
+  - type: requestor
+    requests:
+      - { url: 'http://localhost:5080/api/accounts', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/status', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/metrics', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/cadences', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/series?metric=steps&from=1767225600&to=1767830400&points=100', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/sleep?from=1767225600&to=1767830400', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/exercises?from=1767225600&to=1767830400', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/track?name=x', responseCode: 404 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/export.csv?metric=steps&from=2026-01-01&to=2026-01-08', responseCode: 200 }
+      - { url: 'http://localhost:5080/auth/login?account=demo-1', responseCode: 302 }
+      - { url: 'http://localhost:5080/auth/callback?code=x&state=y', responseCode: 302 }
+      - { url: 'http://localhost:5080/login', method: POST, headers: ['Content-Type: application/json'], data: '{"name":"x","password":"y"}', responseCode: 401 }
+      - { url: 'http://localhost:5080/api/accounts', method: POST, headers: ['Content-Type: application/json'], data: '{"name":"x"}', responseCode: 400 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/password', method: POST, headers: ['Content-Type: application/json'], data: '{"password":"kurz"}', responseCode: 400 }
+  - type: passiveScan-wait
+    parameters: { maxDuration: 5 }
+  - type: activeScan
+    parameters: { context: collector, maxScanDurationInMins: 10 }
+  - type: report
+    parameters: { template: traditional-html, reportDir: /zap/wrk, reportFile: zap.html }
+  - type: report
+    parameters: { template: traditional-json, reportDir: /zap/wrk, reportFile: zap.json }
+  - type: exitStatus
+    parameters: { errorLevel: Medium, okExitValue: 0 }

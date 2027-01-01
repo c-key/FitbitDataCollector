@@ -46,6 +46,7 @@ public class AccessControlTests
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
         var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"));
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("expires=", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/accounts", Token)).StatusCode);
 
         await browser.PostAsync("/logout", null, Token);
@@ -79,6 +80,22 @@ public class AccessControlTests
         Assert.Equal(HttpStatusCode.Forbidden, (await browser.SendAsync(request, Token)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("POST", "/api/accounts", "same-origin", HttpStatusCode.OK)]
+    [InlineData("POST", "/api/accounts", "none", HttpStatusCode.OK)]
+    // Google leitet nach der Anmeldung von einer fremden Seite hierher zurück.
+    [InlineData("GET", "/auth/callback?code=x&state=y", "cross-site", HttpStatusCode.Redirect)]
+    public async Task Own_pages_and_the_return_from_google_are_allowed(string method, string path, string fetchSite, HttpStatusCode expected)
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        request.Headers.Add("Sec-Fetch-Site", fetchSite);
+        request.Content = method == "POST" ? JsonContent.Create(new { name = "Eva" }) : null;
+
+        Assert.Equal(expected, (await browser.SendAsync(request, Token)).StatusCode);
+    }
+
     [Fact]
     public async Task Unknown_host_names_are_refused()
     {
@@ -103,6 +120,9 @@ public class AccessControlTests
 
         Assert.StartsWith("default-src 'self'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("same-origin", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Equal("same-origin", Assert.Single(response.Headers.GetValues("Cross-Origin-Opener-Policy")));
+        Assert.Equal("same-origin", Assert.Single(response.Headers.GetValues("Cross-Origin-Resource-Policy")));
         Assert.True(response.Headers.CacheControl?.NoStore);
     }
 

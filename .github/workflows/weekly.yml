@@ -1,0 +1,70 @@
+name: Security and test quality
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/weekly.yml, .github/zap.yaml]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    name: OWASP ZAP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --tag health-data-collector .
+      - run: docker run --detach --name collector --publish 127.0.0.1:5080:5080 --env Collector__Demo=true health-data-collector
+      # Ohne Passwort weist die Anwendung Anfragen von außerhalb des Containers mit 403 ab. Auch das heißt, dass sie läuft.
+      - run: curl --retry 30 --retry-delay 1 --retry-all-errors -sS -o /dev/null http://localhost:5080/healthz
+      - run: mkdir -p build/zap && chmod 777 build/zap
+      - run: >-
+          docker run --rm --network container:collector
+          --volume "$PWD/.github/zap.yaml:/zap/zap.yaml:ro" --volume "$PWD/build/zap:/zap/wrk"
+          ghcr.io/zaproxy/zaproxy:stable@sha256:fe2488fefce791fb4cb8588a19b0a3b055f50c66fb6fb729e0f91e3a2c9d88d8
+          zap.sh -cmd -autorun /zap/zap.yaml
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: zap-report, path: build/zap, retention-days: 30 }
+
+  mutation:
+    name: Mutation tests ${{ matrix.project }} (report only)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: Core, filter: 'FullyQualifiedName!~.Web.', mutate: '**/*.cs' }
+          # Katalog und Demodaten sind Datentabellen, die Anmeldung bei Google prüfen die Web-Tests.
+          - { project: Google, filter: 'FullyQualifiedName!~.Web.', mutate: '!**/GoogleDataTypeCatalog.cs !**/DemoHealthSource.cs !**/*OAuth*.cs !**/GoogleIdentityClient.cs' }
+          - { project: Sqlite, filter: 'FullyQualifiedName~SqliteStoreTests', mutate: '**/*.cs' }
+          # Nur der Zugriffsschutz: Jeder Test startet hier die ganze Anwendung.
+          - { project: Web, filter: 'FullyQualifiedName~.Web.', mutate: '**/*Access*.cs' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { global-json-file: global.json }
+      - run: dotnet tool restore
+      - run: |
+          read -ra patterns <<< "$MUTATE"
+          dotnet stryker --project "HealthDataCollector.$PROJECT.csproj" --test-case-filter "$FILTER" "${patterns[@]/#/--mutate=}"
+        working-directory: tests/Tests
+        env:
+          PROJECT: ${{ matrix.project }}
+          FILTER: ${{ matrix.filter }}
+          MUTATE: ${{ matrix.mutate }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'mutation-${{ matrix.project }}', path: tests/Tests/StrykerOutput, retention-days: 30 }

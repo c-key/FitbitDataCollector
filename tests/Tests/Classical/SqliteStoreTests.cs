@@ -1,5 +1,6 @@
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Sqlite;
+using Microsoft.Data.Sqlite;
 
 namespace HealthDataCollector.Tests.Classical;
 
@@ -111,6 +112,29 @@ public sealed class SqliteStoreTests : IDisposable
     }
 
     [Fact]
+    public void Daily_values_are_averages_or_sums_without_the_end_day()
+    {
+        _archive.ReplaceDays(Heart, [At(Heart, 8, 0, 60), At(Heart, 9, 0, 80), At(Heart, 8, 1, 100)]);
+        _archive.ReplaceDays(Steps, [At(Steps, 8, 0, 60), At(Steps, 9, 0, 80), At(Steps, 8, 1, 100)]);
+        var (from, to) = (Day.AddDays(-60).ToDateTime(default), Day.AddDays(1).ToDateTime(default));
+
+        Assert.Equal(70, Assert.Single(_queries.GetSeries("heart_rate", from, to, 800)!.Points).Value);
+        Assert.Equal(140, Assert.Single(_queries.GetSeries("steps", from, to, 800)!.Points).Value);
+    }
+
+    [Fact]
+    public void Short_ranges_of_a_sum_are_added_up_per_minute_at_least()
+    {
+        var start = Day.ToDateTime(new TimeOnly(8, 0));
+        _archive.ReplaceDays(Steps, [.. Enumerable.Range(0, 10).Select(i => Point(Steps, start.AddSeconds(i * 30), 10))]);
+
+        var series = _queries.GetSeries("steps", start, start.AddMinutes(5), maxPoints: 1000)!;
+
+        Assert.Equal(60, series.BucketSeconds);
+        Assert.Equal([20, 20, 20, 20, 20], series.Points.Select(p => p.Value));
+    }
+
+    [Fact]
     public void Unknown_metric_has_no_series() =>
         Assert.Null(_queries.GetSeries("x'; DROP TABLE sample; --", Day.ToDateTime(default), Day.AddDays(1).ToDateTime(default), 100));
 
@@ -163,6 +187,15 @@ public sealed class SqliteStoreTests : IDisposable
     }
 
     [Fact]
+    public void Training_deleted_at_the_source_disappears_when_its_day_is_fetched_again()
+    {
+        _archive.ReplaceDays(Exercise, [Training("a", 8, hasTrack: false), Training("b", 9, hasTrack: false)]);
+        _archive.ReplaceDays(Exercise, [Training("b", 9, hasTrack: false)]);
+
+        Assert.Equal(["b"], _queries.GetRecords("exercise", new DayRange(Day, Day.AddDays(1)), 10).Select(r => r.Name));
+    }
+
+    [Fact]
     public void Last_day_with_data_counts_records_without_values()
     {
         Assert.Null(_archive.GetLastDayWithData(Exercise));
@@ -180,6 +213,20 @@ public sealed class SqliteStoreTests : IDisposable
         using var reopened = Open();
 
         Assert.Equal(100, Assert.Single(new SqliteHealthQueries(reopened).GetMetrics()).LastDayValue);
+    }
+
+    [Fact]
+    public void Database_of_a_newer_version_is_refused()
+    {
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(_directory.Path, "test.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA user_version = 999";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Throws<InvalidOperationException>(Open);
     }
 
     private HealthDatabase Open() => new(Path.Combine(_directory.Path, "test.db"), [Heart, Steps, Exercise]);

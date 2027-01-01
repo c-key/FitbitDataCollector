@@ -75,6 +75,14 @@ public class SyncProgressTests
     }
 
     [Fact]
+    public void Interrupted_run_marks_only_the_fetched_days()
+    {
+        var progress = new SyncProgress(Today.AddDays(-60), Today.AddDays(-30)).Include(new DayRange(Today.AddDays(-30), Today.AddDays(-20)), Today);
+
+        Assert.Equal(new SyncProgress(Today.AddDays(-60), Today.AddDays(-21)), progress);
+    }
+
+    [Fact]
     public void Tomorrow_is_never_marked_as_fetched()
     {
         var progress = new SyncProgress(Today.AddDays(-30), Yesterday).Include(new DayRange(Yesterday, Today.AddDays(5)), Today);

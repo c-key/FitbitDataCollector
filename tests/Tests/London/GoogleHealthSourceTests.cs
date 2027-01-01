@@ -66,6 +66,67 @@ public sealed class GoogleHealthSourceTests : IDisposable
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("steps", "/v4/users/me/dataTypes/steps/dataPoints:reconcile", "steps.interval.civil_start_time >= \"2026-06-15\" AND steps.interval.civil_start_time < \"2026-06-16\"")]
+    [InlineData("sleep", "/v4/users/me/dataTypes/sleep/dataPoints:reconcile", "sleep.interval.civil_end_time >= \"2026-06-15\" AND sleep.interval.civil_end_time < \"2026-06-16\"")]
+    [InlineData("daily-vo2-max", "/v4/users/me/dataTypes/daily-vo2-max/dataPoints:reconcile", "daily_vo2_max.date >= \"2026-06-15\" AND daily_vo2_max.date < \"2026-06-16\"")]
+    [InlineData("electrocardiogram", "/v4/users/me/dataTypes/electrocardiogram/dataPoints", "electrocardiogram.interval.start_time >= \"2026-06-14T00:00:00Z\"")]
+    [InlineData("speed", "/v4beta/users/me/dataTypes/speed/dataPoints:reconcile", "speed.sample_time.civil_time >= \"2026-06-15\" AND speed.sample_time.civil_time < \"2026-06-16\"")]
+    public async Task Each_kind_of_type_has_its_own_address_and_filter(string typeId, string path, string filter)
+    {
+        _http.Json("{}");
+
+        await FetchAsync(typeId);
+
+        var request = Assert.Single(_http.Requests);
+        Assert.Equal(path, request.Uri.AbsolutePath);
+        Assert.EndsWith($"&filter={filter}", request.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Daily_rollup_sends_range_and_page_in_the_body()
+    {
+        const string point = """{"civilStartTime":{"date":{"year":2026,"month":6,"day":15}},"totalCalories":{"kcalSum":2100}}""";
+        _http.Json($$"""{"rollupDataPoints":[{{point}}],"nextPageToken":"a/b"}""").Json("{}");
+
+        var points = await FetchAsync("total-calories");
+
+        Assert.Equal(2100, Assert.Single(points).Values[0].Value);
+        const string body = """
+            {"range":{"start":{"date":{"year":2026,"month":6,"day":15}},"end":{"date":{"year":2026,"month":6,"day":16}}},"windowSizeDays":1,"pageSize":14
+            """;
+        Assert.Equal([$"{body}}}", $$"""{{body}},"pageToken":"a/b"}"""], _http.Requests.Select(r => r.Body));
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(503)]
+    public async Task Server_errors_are_repeated_until_the_fifth_attempt(int status)
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            _http.Json("<html>", (HttpStatusCode)status);
+        }
+
+        var fetch = FetchAsync("heart-rate");
+        for (var i = 0; i < 5; i++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        var exception = await Assert.ThrowsAsync<HealthSourceException>(() => fetch);
+        Assert.Equal($"HTTP {status}", exception.Message);
+        Assert.Equal(5, _http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Answer_that_is_not_json_is_reported()
+    {
+        _http.Json("<html>");
+
+        await Assert.ThrowsAsync<HealthSourceException>(() => FetchAsync("heart-rate"));
+    }
+
     [Fact]
     public async Task Points_outside_the_range_are_dropped()
     {
@@ -153,6 +214,14 @@ public sealed class GoogleHealthSourceTests : IDisposable
         var types = await _source.GetGrantedTypesAsync(Token);
 
         Assert.Equal(["sleep"], types.Select(t => t.Id));
+    }
+
+    [Fact]
+    public async Task Track_is_returned_unchanged()
+    {
+        _http.Json("<tcx/>");
+
+        Assert.Equal("<tcx/>", await _source.FetchTrackAsync("users/me/dataTypes/exercise/dataPoints/x", Token));
     }
 
     [Fact]

@@ -27,6 +27,24 @@ public class DayRangeTests
     }
 
     [Fact]
+    public void Range_divisible_by_the_chunk_size_has_no_empty_chunk()
+    {
+        var range = new DayRange(Start, Start.AddDays(6));
+
+        Assert.Equal(2, range.ChunksAscending(3).Count());
+        Assert.Equal(2, range.ChunksDescending(3).Count());
+    }
+
+    [Fact]
+    public void Chunks_need_at_least_one_day()
+    {
+        var range = new DayRange(Start, Start.AddDays(6));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => range.ChunksAscending(0).First());
+        Assert.Throws<ArgumentOutOfRangeException>(() => range.ChunksDescending(0).First());
+    }
+
+    [Fact]
     public void Inverted_range_is_empty_and_has_no_chunks()
     {
         var range = new DayRange(Start, Start.AddDays(-1));

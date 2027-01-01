@@ -95,6 +95,17 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Rejected_type_is_not_asked_for_its_history()
+    {
+        _archive.GetProgress("steps").Returns(new SyncProgress(Today.AddDays(-60), Today));
+        Fetch(Steps).ThrowsAsync(new HealthSourceException("HTTP 403"));
+
+        await _sync.RunAsync(Token);
+
+        await _source.Received(1).FetchAsync(Steps, Arg.Any<DayRange>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Without_network_the_run_stops_at_once()
     {
         Grant(Steps, Sleep);
@@ -148,6 +159,19 @@ public sealed class SyncServiceTests : IDisposable
         _tracks.IsGrantedAsync(Arg.Any<CancellationToken>()).Returns(true);
         await _sync.RunAsync(Token);
         _archive.Received(1).SaveTrack("lauf-1", "<tcx/>");
+    }
+
+    [Fact]
+    public async Task Rejected_track_is_reported_and_ends_the_track_step()
+    {
+        _tracks.IsGrantedAsync(Arg.Any<CancellationToken>()).Returns(true);
+        _archive.GetExercisesWithoutTrack(Arg.Any<int>()).Returns(["lauf-1", "lauf-2"]);
+        _tracks.FetchTrackAsync("lauf-1", Arg.Any<CancellationToken>()).ThrowsAsync(new HealthSourceException("HTTP 429"));
+
+        Assert.Equal(SyncOutcome.Completed, await _sync.RunAsync(Token));
+
+        _archive.Received(1).SaveOutcome("exercise", _time.GetUtcNow(), "GPS-Strecke: HTTP 429");
+        await _tracks.DidNotReceive().FetchTrackAsync("lauf-2", Arg.Any<CancellationToken>());
     }
 
     private void Grant(params DataType[] types) => _source.GetGrantedTypesAsync(Arg.Any<CancellationToken>()).Returns(types);

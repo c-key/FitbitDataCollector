@@ -127,3 +127,18 @@ Nicht abgedeckt: Schadsoftware unter deinem eigenen Benutzerkonto und ein gestoh
 - `Web`: die ganze Anwendung über HTTP, nur Google ist nachgestellt.
 
 Mocks gibt es nur für die eigenen Ports, nicht für SQLite oder `HttpClient`.
+
+### Wöchentliche Prüfungen
+
+Der Workflow `weekly.yml` läuft montags und lässt sich unter „Actions“ von Hand starten. Die Berichte liegen 30 Tage als Artefakt am Lauf.
+
+- OWASP ZAP greift die Anwendung im Demo-Modus an und läuft zusätzlich bei jedem Pull Request. Ab Risiko „Medium“ schlägt der Lauf fehl. Ausnahmen stehen mit Begründung in `.github/zap.yaml`.
+- Stryker.NET ändert den Code an vielen Stellen und prüft, ob dann ein Test fehlschlägt. Das ist nur ein Bericht ohne Schwelle, weil Stryker die hier benutzte Microsoft.Testing.Platform bisher nur als Vorschau unterstützt.
+
+Lokal starten:
+
+```powershell
+dotnet tool restore
+cd tests/Tests
+dotnet stryker --project HealthDataCollector.Core.csproj --test-case-filter "FullyQualifiedName!~.Web."
+```

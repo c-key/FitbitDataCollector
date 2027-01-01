@@ -16,6 +16,9 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Core/HealthDataCollector.Core.csproj" />
+    <ProjectReference Include="../../src/Google/HealthDataCollector.Google.csproj" />
+    <ProjectReference Include="../../src/Sqlite/HealthDataCollector.Sqlite.csproj" />
     <ProjectReference Include="../../src/Web/HealthDataCollector.Web.csproj" />
   </ItemGroup>
 </Project>

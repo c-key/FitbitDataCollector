@@ -23,3 +23,7 @@ TestResults/
 client_secret*.json
 appsettings.Local.json
 /secrets/
+
+# Berichte aus ZAP und Stryker
+/build/
+StrykerOutput/
