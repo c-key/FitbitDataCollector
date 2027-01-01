@@ -53,15 +53,30 @@ internal static class GarminDataTypeCatalog
             Avg("body_battery_high", "Body Battery Höchstwert", "von 100", "bodyBattery.maxValue"),
             Avg("body_battery_low", "Body Battery Tiefstwert", "von 100", "bodyBattery.minValue"),
             Sum("body_battery_charged", "Body Battery geladen", "Punkte", "bodyBattery.chargedValue"),
-            Sum("body_battery_drained", "Body Battery verbraucht", "Punkte", "bodyBattery.drainedValue")),
+            Sum("body_battery_drained", "Body Battery verbraucht", "Punkte", "bodyBattery.drainedValue"),
+            Avg("body_battery_end_of_day", "Body Battery am Ende des Tages", "von 100", "bodyBattery.endOfDayValue"),
+            Sum("stress_uncategorized_minutes", "Stress ohne Zuordnung", "min", "stress.uncategorizedDurationInMillis", 1 / 60_000.0),
+            Any("altitude_average", "Mittlere Höhe über dem Meer", "m", "pulseOx.avgAltitudeInMeters")),
         DailySummary("daily-nutrition", Nutrition, keepJson: false,
             Sum("hydration", "Trinkmenge", "ml", "hydration.consumedInFractionalMl"),
             Sum("nutrition_calories", "Aufgenommene Kalorien", "kcal", "calories.consumedValue")),
-        new("daily-heart-rate-variability", Vitals, 31,
+        new("daily-hydration", Nutrition, 31,
+            [
+                Sum("hydration_sweat_loss", "Wasserverlust durch Schwitzen", "ml", "sweatLossInML"),
+                Sum("hydration_activity", "Trinkmenge im Training", "ml", "activityIntakeInML"),
+            ],
+            (from, to) => $"/usersummary-service/stats/hydration/daily/{from}/{to}",
+            (type, root, _) => GarminParser.Days(type, GarminParser.List(root, ""), CalendarDate, keepJson: false)),
+
+        // Für andere Tageslisten nennt Garmin 28 oder 31 Tage als Grenze, hier keine. 28 Tage gehen in beiden Fällen.
+        new("daily-heart-rate-variability", Vitals, 28,
             [
                 Avg("hrv_daily", "HRV pro Tag", "ms", "lastNightAvg"),
                 Avg("hrv_week", "HRV im Wochenmittel", "ms", "weeklyAvg"),
                 Avg("hrv_daily_high", "HRV, höchste fünf Minuten der Nacht", "ms", "lastNight5MinHigh"),
+                Avg("hrv_low_limit", "HRV niedrig bis", "ms", "baseline.lowUpper"),
+                Avg("hrv_balanced_from", "HRV ausgeglichen ab", "ms", "baseline.balancedLow"),
+                Avg("hrv_balanced_to", "HRV ausgeglichen bis", "ms", "baseline.balancedUpper"),
             ],
             (from, to) => $"/hrv-service/hrv/daily/{from}/{to}",
             (type, root, _) => GarminParser.Days(type, GarminParser.List(root, "hrvSummaries"), CalendarDate, keepJson: false)),
@@ -84,6 +99,8 @@ internal static class GarminDataTypeCatalog
                 Avg("respiratory_rate_sleep_max", "Höchste Atemfrequenz im Schlaf", "1/min", "highestRespirationValue"),
                 Avg("heart_rate_sleep", "Puls im Schlaf", "bpm", "avgHeartRate"),
                 Avg("stress_sleep", "Stress im Schlaf", "von 100", "avgSleepStress"),
+                Sum("spo2_sleep_alerts", "SpO2-Werte unter der Warnschwelle im Schlaf", "Anzahl", "numberOfEventsBelowThreshold"),
+                Metric("sleep_need", "Schlafbedarf", "min", Aggregation.Average, v => Minutes(Positive(v, "sleepNeed.actual"))),
             ],
             (from, to) => $"/sleep-service/sleep/dailySleepSummariesByDate?startDate={from}&endDate={to}",
             GarminParser.Sleep),
@@ -116,8 +133,79 @@ internal static class GarminDataTypeCatalog
                 Avg("exercise_respiratory_rate", "Atemfrequenz im Training", "1/min", "avgRespirationRate"),
                 Metric("exercise_swim_lengths", "Bahnen im Training", "Bahnen", Aggregation.Sum, v => Positive(v, "activeLengths")),
                 Metric("exercise_body_battery", "Body Battery durch Training", "Punkte", Aggregation.Sum, v => Number(v, "differenceBodyBattery")),
+                Sum("exercise_moving_minutes", "Zeit in Bewegung im Training", "min", "movingDuration", 1 / 60.0),
+                Sum("exercise_calories_resting", "Kalorien in Ruhe während des Trainings", "kcal", "bmrCalories"),
+                Sum("exercise_minutes_moderate", "Moderate Minuten im Training", "min", "moderateIntensityMinutes"),
+                Sum("exercise_minutes_vigorous", "Intensive Minuten im Training", "min", "vigorousIntensityMinutes"),
+                Sum("exercise_zone_1", "Training in Pulszone 1", "min", "hrTimeInZone_1", 1 / 60.0),
+                Sum("exercise_zone_2", "Training in Pulszone 2", "min", "hrTimeInZone_2", 1 / 60.0),
+                Sum("exercise_zone_3", "Training in Pulszone 3", "min", "hrTimeInZone_3", 1 / 60.0),
+                Sum("exercise_zone_4", "Training in Pulszone 4", "min", "hrTimeInZone_4", 1 / 60.0),
+                Sum("exercise_zone_5", "Training in Pulszone 5", "min", "hrTimeInZone_5", 1 / 60.0),
+                Sum("exercise_power_zone_1", "Training in Leistungszone 1", "min", "powerTimeInZone_1", 1 / 60.0),
+                Sum("exercise_power_zone_2", "Training in Leistungszone 2", "min", "powerTimeInZone_2", 1 / 60.0),
+                Sum("exercise_power_zone_3", "Training in Leistungszone 3", "min", "powerTimeInZone_3", 1 / 60.0),
+                Sum("exercise_power_zone_4", "Training in Leistungszone 4", "min", "powerTimeInZone_4", 1 / 60.0),
+                Sum("exercise_power_zone_5", "Training in Leistungszone 5", "min", "powerTimeInZone_5", 1 / 60.0),
+                Sum("exercise_power_zone_6", "Training in Leistungszone 6", "min", "powerTimeInZone_6", 1 / 60.0),
+                Sum("exercise_power_zone_7", "Training in Leistungszone 7", "min", "powerTimeInZone_7", 1 / 60.0),
+                Avg("exercise_power_max", "Höchste Leistung im Training", "W", "maxPower"),
+                Avg("exercise_power_5s", "Beste Leistung über 5 Sekunden", "W", "maxAvgPower_5"),
+                Avg("exercise_power_1min", "Beste Leistung über 1 Minute", "W", "maxAvgPower_60"),
+                Avg("exercise_power_5min", "Beste Leistung über 5 Minuten", "W", "maxAvgPower_300"),
+                Avg("exercise_power_20min", "Beste Leistung über 20 Minuten", "W", "maxAvgPower_1200"),
+                Avg("exercise_power_60min", "Beste Leistung über 60 Minuten", "W", "maxAvgPower_3600"),
+                Avg("exercise_stress_score", "Training Stress Score", "Punkte", "trainingStressScore"),
+                Avg("exercise_intensity_factor", "Intensitätsfaktor im Training", "%", "intensityFactor", 100),
+                Avg("exercise_power_balance_left", "Anteil des linken Beins an der Leistung", "%", "avgLeftBalance"),
+                Avg("exercise_power_standing", "Leistung im Stehen", "W", "avgStandingPower"),
+                Avg("exercise_power_seated", "Leistung im Sitzen", "W", "avgSeatedPower"),
+                Sum("exercise_standing_minutes", "Zeit im Stehen auf dem Rad", "min", "standingTime", 1 / 60.0),
+                Sum("exercise_seated_minutes", "Zeit im Sitzen auf dem Rad", "min", "seatedTime", 1 / 60.0),
+                Avg("exercise_force", "Kraft im Training", "N", "avgForce"),
+                Avg("exercise_force_max", "Höchste Kraft im Training", "N", "maxForce"),
+                Avg("lactate_threshold_heart_rate", "Puls an der Laktatschwelle", "bpm", "lactateThresholdBpm"),
+                Avg("lactate_threshold_speed", "Geschwindigkeit an der Laktatschwelle", "km/h", "getlactateThresholdSpeed", 36),
+                Avg("exercise_step_cadence_max", "Höchste Schrittfrequenz im Training", "1/min", "maxRunningCadenceInStepsPerMinute"),
+                Avg("exercise_bike_cadence_max", "Höchste Trittfrequenz im Training", "1/min", "maxBikingCadenceInRevPerMinute"),
+                Avg("exercise_speed_grade_adjusted", "Geschwindigkeit ohne Steigung gerechnet", "km/h", "avgGradeAdjustedSpeed", 3.6),
+                Avg("exercise_ground_contact_balance", "Anteil des linken Fußes am Bodenkontakt", "%", "avgGroundContactBalance"),
+                Avg("exercise_step_speed_loss", "Tempoverlust je Schritt", "%", "avgStepSpeedLossPercent"),
+                Sum("exercise_impact_load", "Laufbelastung als Strecke", "km", "impactLoad", 1e-3),
+                Avg("exercise_fastest_1k", "Schnellster Kilometer", "min", "fastestSplit_1000", 1 / 60.0),
+                Avg("exercise_fastest_5k", "Schnellste 5 km", "min", "fastestSplit_5000", 1 / 60.0),
+                Avg("exercise_fastest_10k", "Schnellste 10 km", "min", "fastestSplit_10000", 1 / 60.0),
+                Avg("exercise_fastest_half_marathon", "Schnellster Halbmarathon", "min", "fastestSplit_21098", 1 / 60.0),
+                Avg("exercise_fastest_marathon", "Schnellster Marathon", "min", "fastestSplit_42195", 1 / 60.0),
+                Avg("exercise_swim_cadence", "Zugfrequenz im Training", "1/min", "averageSwimCadenceInStrokesPerMinute"),
+                Avg("exercise_stroke_cadence", "Schlagfrequenz im Training", "1/min", "avgStrokeCadence"),
+                Avg("exercise_swolf", "SWOLF", "Punkte", "averageSwolf"),
+                Metric("exercise_strokes", "Züge im Training", "Züge", Aggregation.Sum, v => Positive(v, "strokes")),
+                Avg("exercise_stroke_distance", "Strecke je Zug", "cm", "avgStrokeDistance"),
+                Any("exercise_temperature_min", "Niedrigste Temperatur im Training", "°C", "minTemperature"),
+                Any("exercise_temperature_max", "Höchste Temperatur im Training", "°C", "maxTemperature"),
+                Any("exercise_altitude", "Mittlere Höhe im Training", "m", "avgElevation"),
+                Any("exercise_altitude_min", "Tiefster Punkt im Training", "m", "minElevation"),
+                Any("exercise_altitude_max", "Höchster Punkt im Training", "m", "maxElevation"),
+                Avg("exercise_respiratory_rate_min", "Niedrigste Atemfrequenz im Training", "1/min", "minRespirationRate"),
+                Avg("exercise_respiratory_rate_max", "Höchste Atemfrequenz im Training", "1/min", "maxRespirationRate"),
+                Avg("exercise_stress_start", "Stress vor dem Training", "von 100", "startStress"),
+                Avg("exercise_stress_end", "Stress nach dem Training", "von 100", "endStress"),
+                Avg("exercise_stress_max", "Höchster Stress im Training", "von 100", "maxStress"),
+                Metric("exercise_sweat_loss", "Geschätzter Schweißverlust im Training", "ml", Aggregation.Sum, v => Positive(v, "waterEstimated")),
+                Metric("exercise_hydration", "Im Training getrunken", "ml", Aggregation.Sum, v => Positive(v, "waterConsumed")),
+                Metric("exercise_sets", "Sätze im Krafttraining", "Sätze", Aggregation.Sum, v => Positive(v, "activeSets")),
+                Metric("exercise_repetitions", "Wiederholungen im Krafttraining", "Anzahl", Aggregation.Sum, v => Positive(v, "totalReps")),
+                Metric("exercise_floors", "Etagen im Training", "Etagen", Aggregation.Sum, v => Positive(v, "floorsClimbed")),
+                Metric("exercise_jumps", "Sprünge im Training", "Anzahl", Aggregation.Sum, v => Positive(v, "jumpCount")),
+                Avg("exercise_pack_weight", "Gewicht des Rucksacks", "kg", "beginPackWeight", 1e-3),
+                Avg("exercise_grit", "Schwierigkeit der Strecke (Grit)", "Punkte", "avgGrit"),
+                Avg("exercise_flow", "Fahrfluss (Flow)", "Punkte", "avgFlow"),
+                Avg("dive_depth", "Mittlere Tauchtiefe", "m", "avgDepth", 0.01),
+                Avg("dive_depth_max", "Größte Tauchtiefe", "m", "maxDepth", 0.01),
+                Metric("dive_minutes", "Tauchzeit am Grund", "min", Aggregation.Sum, v => Positive(v, "bottomTime") / 60),
             ],
-            (from, to) => $"/activitylist-service/activities/search/activities?startDate={from}&endDate={to}",
+            ActivityList,
             GarminParser.Activities) { PageSize = 50 },
 
         new("weight", "Körper", 90,
@@ -130,6 +218,7 @@ internal static class GarminDataTypeCatalog
                 Avg("bmi", "BMI", "kg/m²", "bmi"),
                 Avg("visceral_fat", "Viszeralfett", "Stufe", "visceralFat"),
                 Avg("metabolic_age", "Stoffwechselalter", "Jahre", "metabolicAge"),
+                Avg("physique_rating", "Körperbau", "Stufe", "physiqueRating"),
             ],
             (from, to) => $"/weight-service/weight/range/{from}/{to}?includeAll=true",
             (type, root, zone) => GarminParser.Samples(
@@ -152,10 +241,26 @@ internal static class GarminDataTypeCatalog
 
         // Die Antwort nennt nur den letzten Stand zum gefragten Tag. Ein Wert je Woche reicht, denn er ändert sich langsam.
         new("fitness-age", "Körper", 7,
-            [Avg("fitness_age", "Fitnessalter", "Jahre", "fitnessAge")],
+            [
+                Avg("fitness_age", "Fitnessalter", "Jahre", "fitnessAge"),
+                Avg("fitness_age_achievable", "Erreichbares Fitnessalter", "Jahre", "achievableFitnessAge"),
+            ],
             (_, to) => $"/fitnessage-service/fitnessage/v2/{to}?fullHistoryScan=false",
             (type, root, _) => GarminParser.Days(
                 type, GarminParser.List(root, ""), v => GarminTime.Day(v, "lastUpdated"), keepJson: true)),
+
+        new("wellness-activity", Vitals, 28,
+            [
+                Snapshot("snapshot_heart_rate", "Puls im Health Snapshot", "bpm", "HEART_RATE", "WRIST_HEART_RATE"),
+                Snapshot("snapshot_hrv", "HRV im Health Snapshot", "ms", "RMSSD_HRV"),
+                Snapshot("snapshot_hrv_sdrr", "HRV im Health Snapshot (SDRR)", "ms", "SDRR_HRV"),
+                Snapshot("snapshot_spo2", "SpO2 im Health Snapshot", "%", "SPO2"),
+                Snapshot("snapshot_respiratory_rate", "Atemfrequenz im Health Snapshot", "1/min", "RESPIRATION"),
+                Snapshot("snapshot_stress", "Stress im Health Snapshot", "von 100", "STRESS"),
+            ],
+            (from, to) => $"/wellnessactivity-service/activity/summary/range/{from}/{to}",
+            (type, root, zone) => GarminParser.Samples(
+                type, GarminParser.List(root, ""), zone, "startTimestampGMT", "startTimestampLocal", keepJson: true)),
 
         // Mit 288 Abschnitten je Tag liefert Garmin alle Werte, ohne die Angabe nur etwa sechs.
         new("body-battery", Vitals, 7,
@@ -183,12 +288,64 @@ internal static class GarminDataTypeCatalog
                 type, root, zone, "heartRateValues", "heartRateValueDescriptors", "heartrate", minimum: 1))
             { OneDayPerRequest = true, Since = CurvesSince },
 
-        // Eine Anfrage je Tag ohne Startgrenze dauert beim ersten Mal am längsten, deshalb ganz hinten.
+        // Eine Anfrage je Tag oder Training ohne Startgrenze dauert beim ersten Mal am längsten, deshalb ganz hinten.
+        new("exercise-details", Exercise, 90,
+            [
+                Avg("exercise_heart_rate_min", "Niedrigster Puls im Training", "bpm", "summaryDTO.minHR"),
+                Avg("exercise_heart_rate_recovery", "Pulserholung nach dem Training", "bpm", "summaryDTO.recoveryHeartRate"),
+                Avg("exercise_speed_moving", "Geschwindigkeit in Bewegung", "km/h", "summaryDTO.averageMovingSpeed", 3.6),
+                Any("exercise_temperature", "Temperatur im Training", "°C", "summaryDTO.averageTemperature"),
+                Avg("stamina_start", "Ausdauerreserve zu Beginn des Trainings", "%", "summaryDTO.beginPotentialStamina"),
+                Avg("stamina_end", "Ausdauerreserve am Ende des Trainings", "%", "summaryDTO.endPotentialStamina"),
+                Avg("stamina_min", "Niedrigste Ausdauerreserve im Training", "%", "summaryDTO.minAvailableStamina"),
+                Avg("exercise_perceived_effort", "Empfundene Anstrengung", "von 100", "summaryDTO.directWorkoutRpe"),
+                Any("exercise_feeling", "Befinden im Training", "von 100", "summaryDTO.directWorkoutFeel"),
+                Avg("exercise_spo2", "SpO2 im Training", "%", "summaryDTO.avgSpo2"),
+                Avg("exercise_spo2_min", "Niedrigstes SpO2 im Training", "%", "summaryDTO.minSpo2"),
+                Avg("exercise_spo2_max", "Höchstes SpO2 im Training", "%", "summaryDTO.maxSpo2"),
+                Metric("exercise_work", "Geleistete Arbeit im Training", "kcal", Aggregation.Sum, v => Positive(v, "summaryDTO.totalWork")),
+                Avg("functional_threshold_power", "Schwellenleistung (FTP)", "W", "summaryDTO.functionalThresholdPower"),
+                Avg("pedal_smoothness_left", "Gleichmäßigkeit des Tritts links", "%", "summaryDTO.leftPedalSmoothness"),
+                Avg("pedal_smoothness_right", "Gleichmäßigkeit des Tritts rechts", "%", "summaryDTO.rightPedalSmoothness"),
+                Avg("torque_effectiveness_left", "Wirksamkeit des Drehmoments links", "%", "summaryDTO.leftTorqueEffectiveness"),
+                Avg("torque_effectiveness_right", "Wirksamkeit des Drehmoments rechts", "%", "summaryDTO.rightTorqueEffectiveness"),
+            ],
+            ActivityList,
+            (type, root, zone) => GarminParser.Samples(
+                type, [root], zone, "summaryDTO.startTimeGMT", "summaryDTO.startTimeLocal", keepJson: true))
+            { PageSize = 50, DetailPath = id => $"/activity-service/activity/{id}" },
+
+        // Zwei Datentypen lesen dieselbe Antwort, weil ein Datentyp genau eine Gruppe hat.
+        DayDetails("daily-movement", Activity, keepJson: true,
+            Sum("sedentary_minutes", "Sitzzeit", "min", "sedentarySeconds", 1 / 60.0),
+            Sum("active_time", "Zeit in Bewegung", "min", "activeSeconds", 1 / 60.0),
+            Sum("highly_active_time", "Zeit in starker Bewegung", "min", "highlyActiveSeconds", 1 / 60.0)),
+        DayDetails("daily-recovery", Vitals, keepJson: false,
+            Avg("resting_heart_rate_week", "Ruhepuls im Wochenmittel", "bpm", "lastSevenDaysAvgRestingHeartRate"),
+            Avg("heart_rate_min_average", "Niedrigster Puls über zwei Minuten", "bpm", "minAvgHeartRate"),
+            Avg("heart_rate_max_average", "Höchster Puls über zwei Minuten", "bpm", "maxAvgHeartRate"),
+            Avg("body_battery_wake", "Body Battery beim Aufwachen", "von 100", "bodyBatteryAtWakeTime"),
+            Any("body_battery_sleep", "Body Battery im Schlaf geladen", "Punkte", "bodyBatteryDuringSleep")),
         new("nutrition-log", Nutrition, 30,
             [
                 Sum("nutrition_carbs", "Kohlenhydrate", "g", "dailyNutritionContent.carbs"),
                 Sum("nutrition_fat", "Fett", "g", "dailyNutritionContent.fat"),
                 Sum("nutrition_protein", "Eiweiß", "g", "dailyNutritionContent.protein"),
+                Nutrient("nutrition_fiber", "Ballaststoffe", "g", "fiber"),
+                Nutrient("nutrition_sugar", "Zucker", "g", "sugar"),
+                Nutrient("nutrition_added_sugar", "Zugesetzter Zucker", "g", "addedSugars"),
+                Nutrient("nutrition_saturated_fat", "Gesättigte Fettsäuren", "g", "saturatedFat"),
+                Nutrient("nutrition_monounsaturated_fat", "Einfach ungesättigte Fettsäuren", "g", "monounsaturatedFat"),
+                Nutrient("nutrition_polyunsaturated_fat", "Mehrfach ungesättigte Fettsäuren", "g", "polyunsaturatedFat"),
+                Nutrient("nutrition_trans_fat", "Transfette", "g", "transFat"),
+                Nutrient("nutrition_cholesterol", "Cholesterin", "mg", "cholesterol"),
+                Nutrient("nutrition_sodium", "Natrium", "mg", "sodium"),
+                Nutrient("nutrition_potassium", "Kalium", "mg", "potassium"),
+                Nutrient("nutrition_calcium", "Calcium", "mg", "calcium"),
+                Nutrient("nutrition_iron", "Eisen", "mg", "iron"),
+                Nutrient("nutrition_vitamin_a", "Vitamin A", "µg", "vitaminA"),
+                Nutrient("nutrition_vitamin_c", "Vitamin C", "mg", "vitaminC"),
+                Nutrient("nutrition_vitamin_d", "Vitamin D", "µg", "vitaminD"),
             ],
             (from, _) => $"/nutrition-service/food/logs/{from}?includeGoals=false&includeMedia=false",
             (type, root, _) => GarminParser.Days(type, [root], v => GarminTime.Day(v, "mealDate"), keepJson: true))
@@ -200,24 +357,59 @@ internal static class GarminDataTypeCatalog
             (from, to) => $"/usersummary-service/v2/dailysummaries?startDate={from}&endDate={to}",
             (type, root, _) => GarminParser.Days(type, GarminParser.List(root, "data"), CalendarDate, keepJson));
 
+    private static GarminDataType DayDetails(string id, string group, bool keepJson, params GarminMetric[] metrics) =>
+        new(id, group, 30, metrics,
+            (from, _) => $"/usersummary-service/usersummary/daily?calendarDate={from}",
+            (type, root, _) => GarminParser.Days(type, [root], CalendarDate, keepJson))
+        {
+            OneDayPerRequest = true,
+        };
+
+    private static string ActivityList(string from, string to) =>
+        $"/activitylist-service/activities/search/activities?startDate={from}&endDate={to}";
+
     private static DateOnly? CalendarDate(JsonElement entry) => GarminTime.Day(entry, "calendarDate");
 
     private static GarminMetric MaxMet(string key, string label, string sport) =>
         Metric(key, label, "ml/kg/min", Aggregation.Average,
             v => Positive(v, $"{sport}.vo2MaxPreciseValue") ?? Positive(v, $"{sport}.vo2MaxValue"));
 
+    private static GarminMetric Snapshot(string key, string label, string unit, params string[] names) =>
+        Metric(key, label, unit, Aggregation.Average, v => names
+            .Select(name => FromList(v, "summaryTypeDataList", "summaryType", name, "avgValue"))
+            .FirstOrDefault(value => value > 0));
+
+    /// <summary>Die Tagessumme nennt Garmin nur für Kalorien, Kohlenhydrate, Fett und Eiweiß. Der Rest steht je Portion beim Lebensmittel.</summary>
+    private static GarminMetric Nutrient(string key, string label, string unit, string field) =>
+        Metric(key, label, unit, Aggregation.Sum, v =>
+        {
+            var amounts = GarminParser.List(v, "mealDetails")
+                .SelectMany(meal => GarminParser.List(meal, "loggedFoods"))
+                .Select(food => Number(food, $"nutritionContent.{field}") * (Number(food, "servingQty") ?? 1))
+                .OfType<double>()
+                .ToList();
+            return amounts.Count > 0 ? amounts.Sum() : null;
+        });
+
     private static GarminMetric Metric(
         string key, string label, string unit, Aggregation aggregation, Func<JsonElement, double?> value) =>
         new(new Metric(key, label, unit, aggregation), value);
 
     /// <summary>Null und negative Werte sind bei Messungen Platzhalter.</summary>
-    private static GarminMetric Avg(string key, string label, string unit, string path) =>
-        Metric(key, label, unit, Aggregation.Average, v => Positive(v, path));
+    private static GarminMetric Avg(string key, string label, string unit, string path, double factor = 1) =>
+        Metric(key, label, unit, Aggregation.Average, v => Positive(v, path) * factor);
+
+    /// <summary>Werte, bei denen auch null und negative Zahlen vorkommen, z. B. Temperaturen.</summary>
+    private static GarminMetric Any(string key, string label, string unit, string path) =>
+        Metric(key, label, unit, Aggregation.Average, v => Number(v, path));
 
     private static GarminMetric Sum(string key, string label, string unit, string path, double factor = 1) =>
         Metric(key, label, unit, Aggregation.Sum, v => Number(v, path) is >= 0 and var value ? value * factor : null);
 
     private static double? Positive(JsonElement element, string path) => Number(element, path) is > 0 and var value ? value : null;
+
+    /// <summary>Garmin nennt für den Schlafbedarf keine Einheit. Mehr als 1440 können nur Sekunden sein, denn so viele Minuten hat ein Tag.</summary>
+    private static double? Minutes(double? value) => value > 1440 ? value / 60 : value;
 
     /// <summary>Laut Beschreibung kommen Kilogramm, in Antworten stehen Gramm.</summary>
     private static double? Kilograms(double? value) => value > 1000 ? value / 1000 : value;

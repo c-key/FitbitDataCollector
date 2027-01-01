@@ -1,7 +1,7 @@
 import { post, remove, request } from './api.js';
 import { createChart } from './charts.js';
 import { renderSleep } from './sleep.js';
-import { DAY, date, dateTime, duration, endOfToday, isoDate, number, startOfDay } from './time.js';
+import { DAY, date, dateTime, duration, endOfToday, isoDate, number, startOfDay, valueWithUnit } from './time.js';
 
 const byId = id => document.getElementById(id);
 const DEFAULT_METRICS = ['steps', 'heart_rate', 'resting_heart_rate', 'sleep_asleep', 'hrv_daily', 'weight'];
@@ -184,7 +184,7 @@ function renderMetricPicker() {
       }),
       ` ${metric.label} `,
       ...(metric.beta ? [betaBadge(), ' '] : []),
-      element('small', { textContent: `zuletzt ${number(metric.lastDayValue)} ${metric.unit}, seit ${day(metric.firstDay)}` }))))));
+      element('small', { textContent: `zuletzt ${valueWithUnit(metric.lastDayValue, metric.unit)}, seit ${day(metric.firstDay)}` }))))));
 }
 
 function saveSelection() {
@@ -239,7 +239,7 @@ function renderCharts(allSeries) {
       element('div', { className: 'chart-head' },
         element('h2', { textContent: series.label }),
         ...(state.metrics.find(m => m.key === series.key)?.beta ? [betaBadge()] : []),
-        element('span', { className: 'unit', textContent: `${series.unit} ${bucketText(series)}` }),
+        element('span', { className: 'unit', textContent: `${unitText(series)} ${bucketText(series)}` }),
         readout,
         element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}`), textContent: 'CSV' })),
       plot);
@@ -254,6 +254,8 @@ function renderCharts(allSeries) {
   cards.filter(c => c.series.time.length === 0).forEach(c => c.plot.append(
     element('p', { className: 'hint', textContent: 'Keine Daten in diesem Zeitraum.' })));
 }
+
+const unitText = ({ unit, value }) => (unit === 'min' && value.some(v => v >= 60) ? 'h und min' : unit);
 
 function bucketText({ bucketSeconds, aggregation }) {
   const width = bucketSeconds >= DAY ? 'Tag'

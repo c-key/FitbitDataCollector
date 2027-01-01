@@ -177,6 +177,7 @@ internal static class DataEndpoints
                         End = ToSeconds(stage.End),
                         Kind = stage.Kind.ToString(),
                     }),
+                    Totals = s.Totals.Select(total => new { Kind = total.Kind.ToString(), total.Minutes }),
                 });
 
     private static IResult GetExercises(Account account, long from, long to) =>

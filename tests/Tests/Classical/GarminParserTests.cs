@@ -154,6 +154,8 @@ public class GarminParserTests
 
         Assert.Equal([(false, 450), (true, 30)], sessions.Select(s => (s.IsNap, s.MinutesAsleep)));
         Assert.All(sessions, s => Assert.Empty(s.Stages));
+        Assert.Equal([new SleepStageTotal(SleepStageKind.Deep, 60)], sessions[0].Totals);
+        Assert.Empty(sessions[1].Totals);
     }
 
     [Fact]
@@ -309,6 +311,68 @@ public class GarminParserTests
 
         Assert.Equal((Midnight, 33.5), (age.LocalStart, Value(age, "fitness_age")));
         Assert.Equal((Midnight, 210, 95.5, 70), (food.LocalStart, Value(food, "nutrition_carbs"), Value(food, "nutrition_protein"), Value(food, "nutrition_fat")));
+    }
+
+    [Fact]
+    public void Nutrients_are_summed_over_all_foods_and_portions()
+    {
+        var day = Assert.Single(Parse("nutrition-log", """
+            {"mealDate":"2026-07-15","mealDetails":[
+              {"loggedFoods":[{"servingQty":2,"nutritionContent":{"fiber":1.5,"sodium":100}},{"nutritionContent":{"fiber":4}}]},
+              {"loggedFoods":[{"servingQty":0.5,"nutritionContent":{"fiber":2,"sodium":null}}]},{}]}
+            """));
+
+        Assert.Equal((8, 200, 2), (Value(day, "nutrition_fiber"), Value(day, "nutrition_sodium"), day.Values.Count));
+    }
+
+    [Fact]
+    public void Health_snapshot_has_one_value_per_measurement()
+    {
+        var snapshot = Assert.Single(Parse("wellness-activity", """
+            [{"startTimestampGMT":{"date":"2026-07-15T06:00:00.0"},"startTimestampLocal":{"date":"2026-07-15T08:00:00.0"},
+              "summaryTypeDataList":[{"summaryType":"WRIST_HEART_RATE","avgValue":58},{"summaryType":"RMSSD_HRV","avgValue":44},{"summaryType":"STRESS","avgValue":-1}]}]
+            """));
+
+        Assert.Equal(Midnight.AddHours(8), snapshot.LocalStart);
+        Assert.Equal([("snapshot_heart_rate", 58), ("snapshot_hrv", 44)], snapshot.Values.Select(v => (v.MetricKey, v.Value)));
+    }
+
+    [Fact]
+    public void Day_details_add_sitting_time_and_body_battery_at_waking()
+    {
+        const string Day = """{"calendarDate":"2026-07-15","sedentarySeconds":36000,"activeSeconds":5400,"bodyBatteryAtWakeTime":82,"bodyBatteryDuringSleep":0}""";
+
+        var movement = Assert.Single(Parse("daily-movement", Day));
+        var recovery = Assert.Single(Parse("daily-recovery", Day));
+
+        Assert.Equal((600, 90), (Value(movement, "sedentary_minutes"), Value(movement, "active_time")));
+        Assert.Equal((82, 0), (Value(recovery, "body_battery_wake"), Value(recovery, "body_battery_sleep")));
+    }
+
+    [Theory]
+    [InlineData("500")]
+    [InlineData("30000")]
+    public void Sleep_need_is_in_minutes_whatever_garmin_sends(string need)
+    {
+        var night = Assert.Single(Parse("sleep", $$$"""
+            [{"sleepStartTimestampGMT":1784062800000,"sleepEndTimestampGMT":1784091600000,"sleepNeed":{"actual":{{{need}}}}}]
+            """));
+
+        Assert.Equal(500, Value(night, "sleep_need"));
+    }
+
+    [Fact]
+    public void Training_details_allow_frost_and_places_below_sea_level()
+    {
+        var training = Assert.Single(Parse("exercise", """
+            [{"activityId":1,"startTimeGMT":"2026-07-15 16:00:00","minTemperature":-4,"minElevation":-2,"intensityFactor":0.8,"hrTimeInZone_2":1200,
+              "getlactateThresholdSpeed":0.3,"maxDepth":1850}]
+            """));
+
+        Assert.Equal((-4, -2), (Value(training, "exercise_temperature_min"), Value(training, "exercise_altitude_min")));
+        Assert.Equal((80, 20), (Value(training, "exercise_intensity_factor"), Value(training, "exercise_zone_2")));
+        Assert.Equal(10.8, Value(training, "lactate_threshold_speed"), 9);
+        Assert.Equal(18.5, Value(training, "dive_depth_max"), 9);
     }
 
     [Fact]

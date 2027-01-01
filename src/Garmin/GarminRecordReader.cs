@@ -7,6 +7,15 @@ namespace HealthDataCollector.Garmin;
 
 public sealed class GarminRecordReader : IRecordReader
 {
+    private static readonly (SleepStageKind Kind, string Field)[] Totals =
+    [
+        (SleepStageKind.Deep, "deepSleepSeconds"),
+        (SleepStageKind.Light, "lightSleepSeconds"),
+        (SleepStageKind.Rem, "remSleepSeconds"),
+        (SleepStageKind.Awake, "awakeSleepSeconds"),
+        (SleepStageKind.Asleep, "unmeasurableSleepSeconds"),
+    ];
+
     /// <summary>Die Personal API nennt Schlafphasen nur als Summe je Nacht, deshalb bleibt die Liste der Phasen leer.</summary>
     public SleepSession? ReadSleep(StoredRecord stored)
     {
@@ -14,7 +23,16 @@ public sealed class GarminRecordReader : IRecordReader
         using var json = JsonDocument.Parse(stored.Json);
         var nap = Number(json.RootElement, "napTimeSec");
         var seconds = nap ?? Number(json.RootElement, "sleepTimeSeconds");
-        return new SleepSession(stored.LocalStart, stored.LocalEnd, nap is not null, seconds / 60, []);
+        return new SleepSession(stored.LocalStart, stored.LocalEnd, nap is not null, seconds / 60, [])
+        {
+            Totals =
+            [
+                .. from total in Totals
+                   let duration = Number(json.RootElement, total.Field)
+                   where duration > 0
+                   select new SleepStageTotal(total.Kind, duration.Value / 60),
+            ],
+        };
     }
 
     public ExerciseSession? ReadExercise(StoredRecord stored)

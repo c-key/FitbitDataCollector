@@ -30,6 +30,11 @@ export function duration(minutes) {
   return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')} min`;
 }
 
+/** Minuten ab einer Stunde als Stunden und Minuten, alles andere mit seiner Einheit. */
+export function valueWithUnit(value, unit) {
+  return unit === 'min' && value >= 60 ? duration(value) : `${number(value)} ${unit}`;
+}
+
 export function number(value) {
   const digits = Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2;
   return value.toLocaleString('de-DE', { maximumFractionDigits: digits });

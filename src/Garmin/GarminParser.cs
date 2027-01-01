@@ -91,13 +91,16 @@ internal static class GarminParser
         foreach (var activity in List(root, ""))
         {
             if (GarminTime.Local(activity, "startTimeGMT", "startTimeLocal", zone) is { } start
-                && Number(activity, "activityId") is { } id)
+                && ActivityId(activity) is { } id)
             {
                 var end = start.AddSeconds(Number(activity, "elapsedDuration") ?? Number(activity, "duration") ?? 0);
-                yield return Session(start, end, start, id.ToString("F0", CultureInfo.InvariantCulture), type.ReadValues(activity), activity);
+                yield return Session(start, end, start, id, type.ReadValues(activity), activity);
             }
         }
     }
+
+    public static string? ActivityId(JsonElement activity) =>
+        Number(activity, "activityId")?.ToString("F0", CultureInfo.InvariantCulture);
 
     public static IEnumerable<JsonElement> List(JsonElement element, string path) =>
         (path.Length == 0 ? element : Find(element, path)) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : [];

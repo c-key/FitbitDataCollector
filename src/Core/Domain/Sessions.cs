@@ -13,7 +13,13 @@ public enum SleepStageKind
 
 public readonly record struct SleepStage(DateTime Start, DateTime End, SleepStageKind Kind);
 
-public sealed record SleepSession(DateTime Start, DateTime End, bool IsNap, double? MinutesAsleep, IReadOnlyList<SleepStage> Stages);
+/// <summary>Dauer einer Phase über den ganzen Schlaf, wenn die Quelle keine Uhrzeiten nennt.</summary>
+public readonly record struct SleepStageTotal(SleepStageKind Kind, double Minutes);
+
+public sealed record SleepSession(DateTime Start, DateTime End, bool IsNap, double? MinutesAsleep, IReadOnlyList<SleepStage> Stages)
+{
+    public IReadOnlyList<SleepStageTotal> Totals { get; init; } = [];
+}
 
 public sealed record ExerciseSession(
     DateTime Start,

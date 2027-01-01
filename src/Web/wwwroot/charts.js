@@ -1,8 +1,10 @@
 import uPlot from './vendor/uplot-1.6.32/uPlot.esm.js';
-import { DAY, date, dateTime, dayMonth, month, number, time } from './time.js';
+import { DAY, date, dateTime, dayMonth, month, time, valueWithUnit } from './time.js';
 
 const HEIGHT = 180;
 const SYNC_KEY = 'zeit';
+// Teilungen der Achse, die bei Minuten auf ganze und halbe Stunden fallen.
+const MINUTE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880, 7200, 14400, 28800, 72000];
 const color = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 const axisLabels = (plot, splits, axis, space, increment) => splits.map(seconds => {
@@ -16,6 +18,16 @@ const axisLabels = (plot, splits, axis, space, increment) => splits.map(seconds 
 
   return time(seconds);
 });
+
+/** Kurz, damit die Beschriftung bei allen Diagrammen gleich breit bleibt: „45“, „8 h“, „1:30 h“. */
+function axisValue(value, unit) {
+  if (unit !== 'min' || value < 60) {
+    return value.toLocaleString('de-DE');
+  }
+
+  const minutes = Math.round(value) % 60;
+  return `${Math.floor(Math.round(value) / 60)}${minutes === 0 ? '' : `:${String(minutes).padStart(2, '0')}`} h`;
+}
 
 /** Unterbricht die Linie, wo die Uhr nicht getragen wurde. */
 function insertGaps(series) {
@@ -46,9 +58,9 @@ function describe(series, index, data) {
   const daily = series.bucketSeconds >= DAY;
   const when = daily ? date(data[0][index]) : dateTime(data[0][index]);
   const spread = series.aggregation === 'Average' && data[2][index] !== data[3][index]
-    ? ` (${number(data[2][index])} bis ${number(data[3][index])})`
+    ? ` (${valueWithUnit(data[2][index], series.unit)} bis ${valueWithUnit(data[3][index], series.unit)})`
     : '';
-  return `${when}: ${number(value)} ${series.unit}${spread}`;
+  return `${when}: ${valueWithUnit(value, series.unit)}${spread}`;
 }
 
 /**
@@ -140,7 +152,12 @@ export function createChart(container, readout, series, range, { onZoom, onPrevi
     },
     axes: [
       { ...axis, size: 32, values: axisLabels },
-      { ...axis, size: 58, values: (u, splits) => splits.map(v => (v == null ? '' : v.toLocaleString('de-DE'))) },
+      {
+        ...axis,
+        size: 58,
+        ...(series.unit === 'min' ? { incrs: MINUTE_STEPS } : {}),
+        values: (u, splits) => splits.map(v => (v == null ? '' : axisValue(v, series.unit))),
+      },
     ],
     series: [{}, value, hidden, hidden],
     bands: isSum ? [] : [{ series: [3, 2], fill: color('--band') }],

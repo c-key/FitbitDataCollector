@@ -4,6 +4,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const MAX_NIGHTS = 31;
 const WIDTH = 1000;
 const ROW = 26;
+const BAR = ROW - 7;
 const LABELS = { Deep: 'Tief', Light: 'Leicht', Rem: 'REM', Awake: 'Wach', Asleep: 'Schlaf' };
 
 const svg = (name, attributes, text) => {
@@ -15,6 +16,38 @@ const svg = (name, attributes, text) => {
 
   return element;
 };
+
+/**
+ * Garmin nennt nur die Dauer je Phase und nicht, wann sie war. Oben steht deshalb die Schlafzeit,
+ * darunter füllen die Anteile dieselbe Breite.
+ */
+function bars(session) {
+  if (session.stages.length > 0) {
+    return session.stages.map(s => ({ ...s, top: 0, height: BAR, text: `${LABELS[s.kind]}, ${time(s.start)} bis ${time(s.end)}` }));
+  }
+
+  const whole = { start: session.start, end: session.end, kind: 'Asleep', top: 0, text: `Schlaf, ${time(session.start)} bis ${time(session.end)}` };
+  const sum = session.totals.reduce((total, s) => total + s.minutes, 0);
+  if (sum === 0) {
+    return [{ ...whole, height: BAR }];
+  }
+
+  let start = session.start;
+  const shares = session.totals.map(({ kind, minutes }) => {
+    const end = start + ((session.end - session.start) * minutes) / sum;
+    const bar = { start, end, kind, top: 5, height: BAR - 5, text: `${LABELS[kind]}, zusammen ${duration(minutes)}` };
+    start = end;
+    return bar;
+  });
+  return [{ ...whole, height: 4 }, ...shares];
+}
+
+function hint(text) {
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.textContent = text;
+  return note;
+}
 
 /** Eine Zeile je Nacht auf gemeinsamer Uhrzeitachse, damit Einschlafzeiten vergleichbar sind. */
 export function renderSleep(container, sessions) {
@@ -51,16 +84,15 @@ export function renderSleep(container, sessions) {
     const y = 22 + index * ROW;
     chart.append(svg('text', { x: 0, y: y + 14 }, shortDate(noon + DAY / 2)));
     for (const session of list) {
-      const stages = session.stages.length > 0 ? session.stages : [{ start: session.start, end: session.end, kind: 'Asleep' }];
-      for (const stage of stages) {
+      for (const { start, end, kind, top, height: barHeight, text } of bars(session)) {
         const bar = svg('rect', {
-          class: stage.kind.toLowerCase(),
-          x: x(stage.start - noon),
-          y,
-          width: Math.max(x(stage.end - noon) - x(stage.start - noon), 0.5),
-          height: ROW - 7,
+          class: kind.toLowerCase(),
+          x: x(start - noon),
+          y: y + top,
+          width: Math.max(x(end - noon) - x(start - noon), 0.5),
+          height: barHeight,
         });
-        bar.append(svg('title', {}, `${LABELS[stage.kind]}, ${time(stage.start)} bis ${time(stage.end)}`));
+        bar.append(svg('title', {}, text));
         chart.append(bar);
       }
     }
@@ -70,10 +102,11 @@ export function renderSleep(container, sessions) {
   });
 
   container.replaceChildren(chart);
+  if (rows.some(([, list]) => list.some(s => s.stages.length === 0 && s.totals.length > 0))) {
+    container.append(hint('Garmin nennt nur die Dauer je Phase und nicht ihre Uhrzeit. Die Farben zeigen Anteile, keine Reihenfolge.'));
+  }
+
   if (nights.size > MAX_NIGHTS) {
-    const note = document.createElement('p');
-    note.className = 'hint';
-    note.textContent = `Die letzten ${MAX_NIGHTS} von ${nights.size} Nächten.`;
-    container.append(note);
+    container.append(hint(`Die letzten ${MAX_NIGHTS} von ${nights.size} Nächten.`));
   }
 }

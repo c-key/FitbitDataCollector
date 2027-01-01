@@ -198,6 +198,7 @@ public class DataPointParserTests
         var point = Parse("exercise", """
             {"exercise":{"interval":{"startTime":"2026-06-15T10:00:00Z","endTime":"2026-06-15T10:30:00Z"},"activeDuration":"1800s",
               "metricsSummary":{"averageHeartRateBeatsPerMinute":"145","averageSpeedMillimetersPerSecond":2500,"elevationGainMillimeters":12500,
+                "runVo2Max":47.5,"heartRateZoneDurations":{"vigorousTime":"600s"},
                 "mobilityMetrics":{"avgGroundContactTimeDuration":"0.245s","avgStrideLengthMillimeters":"950","avgVerticalOscillationMillimeters":"82"}}}}
             """)!;
 
@@ -208,10 +209,34 @@ public class DataPointParserTests
         Assert.Equal(245, values["exercise_ground_contact"]);
         Assert.Equal(95, values["exercise_stride_length"]);
         Assert.Equal(8.2, values["exercise_vertical_oscillation"]);
+        Assert.Equal(47.5, values["exercise_vo2_max_run"]);
+        Assert.Equal(10, values["exercise_zone_vigorous"]);
     }
 
     [Fact]
-    public void Heart_rate_zones_of_the_day_name_their_lower_limit()
+    public void Active_zone_minutes_are_counted_in_total_and_in_their_zone()
+    {
+        var point = Parse("active-zone-minutes", """
+            {"activeZoneMinutes":{"interval":{"startTime":"2026-06-15T10:00:00Z","endTime":"2026-06-15T10:01:00Z"},"heartRateZone":"CARDIO","activeZoneMinutes":"2"}}
+            """)!;
+
+        Assert.Equal([("active_zone_minutes", 2), ("active_zone_minutes_cardio", 2)], point.Values.Select(v => (v.MetricKey, v.Value)));
+    }
+
+    [Fact]
+    public void Skin_and_device_temperature_are_told_apart()
+    {
+        var point = Parse("skin-temperature-sensors", """
+            {"skinTemperatureSensors":{"sampleTime":{"physicalTime":"2026-06-15T10:00:00Z"},"sensorData":[
+              {"metadata":{"sensorType":"INTERNAL_DEVICE_TEMPERATURE_SENSOR"},"temperatureCelsius":31},
+              {"metadata":{"sensorType":"SKIN_TEMPERATURE_SENSOR"},"temperatureCelsius":33.5}]}}
+            """)!;
+
+        Assert.Equal([("skin_temperature_sensor", 33.5), ("device_temperature", 31)], point.Values.Select(v => (v.MetricKey, v.Value)));
+    }
+
+    [Fact]
+    public void Heart_rate_zones_of_the_day_name_their_limits()
     {
         var point = Parse("daily-heart-rate-zones", """
             {"dailyHeartRateZones":{"date":{"year":2026,"month":6,"day":15},
@@ -219,7 +244,7 @@ public class DataPointParserTests
                                 {"heartRateZoneType":"PEAK","minBeatsPerMinute":"165","maxBeatsPerMinute":"220"}]}}
             """)!;
 
-        Assert.Equal([("zone_start_light", 30), ("zone_start_peak", 165)], point.Values.Select(v => (v.MetricKey, v.Value)));
+        Assert.Equal([("zone_start_light", 30), ("zone_start_peak", 165), ("zone_end_peak", 220)], point.Values.Select(v => (v.MetricKey, v.Value)));
     }
 
     private static DataPoint? Parse(string typeId, string json) =>

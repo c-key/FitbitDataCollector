@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
@@ -6,7 +7,7 @@ using HealthDataCollector.Http;
 
 namespace HealthDataCollector.Garmin;
 
-/// <remarks>https://developer.garmin.com/connect-personal-api</remarks>
+/// <remarks>https://developer.garmin.com/gc-developer-program/personal/personal-api</remarks>
 public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider tokens, TimeProvider time) : IHealthSource, ITrackSource
 {
     private const int MaxPages = 1000;
@@ -52,17 +53,21 @@ public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider toke
         for (var page = 0; page < MaxPages; page++)
         {
             var uri = type.PageSize == 0 ? path : $"{path}&start={page * type.PageSize}&limit={type.PageSize}";
-            using var response = await _api.SendAsync(() => new HttpRequestMessage(HttpMethod.Get, GarminLoginClient.Host + uri), cancellationToken);
-
-            // Ohne Daten antwortet Garmin auch mit einem leeren Inhalt.
-            await response.Content.LoadIntoBufferAsync(cancellationToken);
-            if (response.Content.Headers.ContentLength == 0)
+            using var json = await GetAsync(uri, accepted: null, cancellationToken);
+            if (json is null)
             {
                 return;
             }
 
-            using var json = await HealthApiClient.ReadJsonAsync(response, cancellationToken);
-            points.AddRange(type.Read(type, json.RootElement, time.LocalTimeZone));
+            if (type.DetailPath is null)
+            {
+                points.AddRange(type.Read(type, json.RootElement, time.LocalTimeZone));
+            }
+            else
+            {
+                await FetchDetailsAsync(type, type.DetailPath, json.RootElement, points, cancellationToken);
+            }
+
             if (type.PageSize == 0 || json.RootElement.ValueKind != JsonValueKind.Array || json.RootElement.GetArrayLength() < type.PageSize)
             {
                 return;
@@ -70,6 +75,31 @@ public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider toke
         }
 
         throw new HealthSourceException($"Mehr als {MaxPages} Seiten in einem Abruf.");
+    }
+
+    private async Task FetchDetailsAsync(
+        GarminDataType type, Func<string, string> detailPath, JsonElement list, List<DataPoint> points, CancellationToken cancellationToken)
+    {
+        foreach (var id in GarminParser.List(list, "").Select(GarminParser.ActivityId).OfType<string>())
+        {
+            // Ein inzwischen gelöschtes Training darf die übrigen nicht aufhalten.
+            using var json = await GetAsync(detailPath(id), HttpStatusCode.NotFound, cancellationToken);
+            if (json is not null)
+            {
+                points.AddRange(type.Read(type, json.RootElement, time.LocalTimeZone));
+            }
+        }
+    }
+
+    /// <returns>null, wenn Garmin keine Daten hat. Dann kommt auch ein leerer Inhalt.</returns>
+    private async Task<JsonDocument?> GetAsync(string uri, HttpStatusCode? accepted, CancellationToken cancellationToken)
+    {
+        using var response = await _api.SendAsync(
+            () => new HttpRequestMessage(HttpMethod.Get, GarminLoginClient.Host + uri), cancellationToken, accepted);
+        await response.Content.LoadIntoBufferAsync(cancellationToken);
+        return !response.IsSuccessStatusCode || response.Content.Headers.ContentLength == 0
+            ? null
+            : await HealthApiClient.ReadJsonAsync(response, cancellationToken);
     }
 
     private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

@@ -23,6 +23,11 @@ internal sealed record GarminDataType(
     /// <summary>Größer als 0, wenn die Liste in Seiten kommt.</summary>
     public int PageSize { get; init; }
 
+    /// <summary>
+    /// Adresse der Einzelheiten zu einer Kennung aus der Liste. Gesetzt liest <see cref="Read"/> diese Antworten statt der Liste.
+    /// </summary>
+    public Func<string, string>? DetailPath { get; init; }
+
     /// <summary>Davor hat Garmin für diesen Datentyp keine Werte.</summary>
     public DateOnly Since { get; init; }
 

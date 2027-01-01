@@ -119,6 +119,19 @@ public sealed class GarminHealthSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task Details_are_read_per_activity_and_a_deleted_one_is_skipped()
+    {
+        Login("token-1").Json(Activities(2)).Json("{}", HttpStatusCode.NotFound).Json("""
+            {"activityId":2,"summaryDTO":{"startTimeGMT":"2026-07-15T10:00:00.0","startTimeLocal":"2026-07-15T12:00:00.0","recoveryHeartRate":31}}
+            """);
+
+        var point = Assert.Single(await FetchAsync("exercise-details", Day, 1));
+
+        Assert.Equal(["/activity-service/activity/1", "/activity-service/activity/2"], _http.Requests.Skip(2).Select(r => r.Uri.PathAndQuery));
+        Assert.Equal(new MetricValue("exercise_heart_rate_recovery", 31), Assert.Single(point.Values));
+    }
+
+    [Fact]
     public async Task Endless_pages_are_an_error()
     {
         Login("token-1");

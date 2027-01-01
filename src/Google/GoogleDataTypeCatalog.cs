@@ -45,18 +45,23 @@ internal static class GoogleDataTypeCatalog
         Daily("daily-oxygen-saturation", "dailyOxygenSaturation", Vitals, MeasurementScope,
             Avg("spo2_daily", "SpO2 pro Nacht", "%", "averagePercentage"),
             Avg("spo2_daily_low", "SpO2 untere Grenze", "%", "lowerBoundPercentage"),
-            Avg("spo2_daily_high", "SpO2 obere Grenze", "%", "upperBoundPercentage")),
+            Avg("spo2_daily_high", "SpO2 obere Grenze", "%", "upperBoundPercentage"),
+            Avg("spo2_daily_deviation", "Streuung des SpO2 pro Nacht", "%", "standardDeviationPercentage")),
         Daily("daily-respiratory-rate", "dailyRespiratoryRate", Vitals, MeasurementScope,
             Avg("respiratory_rate", "Atemfrequenz", "1/min", "breathsPerMinute")),
         Daily("daily-sleep-temperature-derivations", "dailySleepTemperatureDerivations", Vitals, MeasurementScope,
             Avg("skin_temperature", "Hauttemperatur im Schlaf", "°C", "nightlyTemperatureCelsius"),
             Metric("skin_temperature_delta", "Abweichung der Hauttemperatur", "°C", Aggregation.Average,
-                v => Number(v, "nightlyTemperatureCelsius") - Number(v, "baselineTemperatureCelsius"))),
+                v => Number(v, "nightlyTemperatureCelsius") - Number(v, "baselineTemperatureCelsius")),
+            Avg("skin_temperature_baseline", "Übliche Hauttemperatur im Schlaf", "°C", "baselineTemperatureCelsius"),
+            Avg("skin_temperature_deviation", "Streuung der Hauttemperatur", "°C", "relativeNightlyStddev30dCelsius")),
         Daily("daily-heart-rate-zones", "dailyHeartRateZones", Vitals, MeasurementScope,
             ZoneStart("zone_start_light", "Pulszone leicht ab", "LIGHT"),
             ZoneStart("zone_start_moderate", "Pulszone moderat ab", "MODERATE"),
             ZoneStart("zone_start_vigorous", "Pulszone intensiv ab", "VIGOROUS"),
-            ZoneStart("zone_start_peak", "Pulszone Spitze ab", "PEAK")),
+            ZoneStart("zone_start_peak", "Pulszone Spitze ab", "PEAK"),
+            Metric("zone_end_peak", "Pulszone Spitze bis", "bpm", Aggregation.Average,
+                v => FromList(v, "heartRateZones", "heartRateZoneType", "PEAK", "maxBeatsPerMinute"))),
         Daily("daily-vo2-max", "dailyVo2Max", Exercise, ActivityScope,
             Avg("vo2_max_daily", "VO2max pro Tag", "ml/kg/min", "vo2Max")),
 
@@ -80,12 +85,14 @@ internal static class GoogleDataTypeCatalog
                 v => FromList(v, "summary.stagesSummary", "type", "AWAKE", "count")),
             Sum("sleep_latency", "Einschlafdauer", "min", "summary.minutesToFallAsleep"),
             Sum("sleep_after_wake", "Im Bett nach dem Aufwachen", "min", "summary.minutesAfterWakeUp"),
+            Sum("sleep_period", "Zeit im Bett", "min", "summary.minutesInSleepPeriod"),
         ]) { PageSize = 25 },
         Sample("respiratory-rate-sleep-summary", "respiratoryRateSleepSummary", Sleep, MeasurementScope,
             Avg("respiratory_rate_sleep", "Atemfrequenz im Schlaf", "1/min", "fullSleepStats.breathsPerMinute"),
             Avg("respiratory_rate_deep", "Atemfrequenz im Tiefschlaf", "1/min", "deepSleepStats.breathsPerMinute"),
             Avg("respiratory_rate_light", "Atemfrequenz im Leichtschlaf", "1/min", "lightSleepStats.breathsPerMinute"),
-            Avg("respiratory_rate_rem", "Atemfrequenz im REM-Schlaf", "1/min", "remSleepStats.breathsPerMinute")),
+            Avg("respiratory_rate_rem", "Atemfrequenz im REM-Schlaf", "1/min", "remSleepStats.breathsPerMinute"),
+            Avg("respiratory_rate_sleep_deviation", "Streuung der Atemfrequenz im Schlaf", "1/min", "fullSleepStats.standardDeviation")),
 
         Interval("exercise", "exercise", Exercise, ActivityScope,
             Metric("exercise_minutes", "Trainingsdauer", "min", Aggregation.Sum,
@@ -104,7 +111,12 @@ internal static class GoogleDataTypeCatalog
             Avg("exercise_vertical_ratio", "Vertikales Verhältnis im Training", "%", "metricsSummary.mobilityMetrics.avgVerticalRatio"),
             Metric("exercise_ground_contact", "Bodenkontakt im Training", "ms", Aggregation.Average,
                 v => Seconds(v, "metricsSummary.mobilityMetrics.avgGroundContactTimeDuration") * 1000),
-            Sum("exercise_swim_lengths", "Bahnen im Training", "Bahnen", "metricsSummary.totalSwimLengths"))
+            Sum("exercise_swim_lengths", "Bahnen im Training", "Bahnen", "metricsSummary.totalSwimLengths"),
+            Avg("exercise_vo2_max_run", "VO2max im Lauftraining", "ml/kg/min", "metricsSummary.runVo2Max"),
+            ExerciseZone("exercise_zone_light", "Training in Pulszone leicht", "lightTime"),
+            ExerciseZone("exercise_zone_moderate", "Training in Pulszone moderat", "moderateTime"),
+            ExerciseZone("exercise_zone_vigorous", "Training in Pulszone intensiv", "vigorousTime"),
+            ExerciseZone("exercise_zone_peak", "Training in Pulszone Spitze", "peakTime"))
             with { PageSize = 25 },
         Sample("vo2-max", "vo2Max", Exercise, ActivityScope, Avg("vo2_max", "VO2max", "ml/kg/min", "vo2Max")),
         Sample("run-vo2-max", "runVo2Max", Exercise, ActivityScope, Avg("vo2_max_run", "VO2max beim Laufen", "ml/kg/min", "runVo2Max")),
@@ -134,10 +146,14 @@ internal static class GoogleDataTypeCatalog
         Interval("irregular-rhythm-notification", "irregularRhythmNotification", Vitals, RhythmScope)
             with { Mode = FetchMode.List, ChunkDays = 90 },
         Interval("heart-rate-notification", "heartRateNotification", Vitals, MeasurementScope,
-            Avg("heart_rate_alert", "Pulswarnung", "bpm", "triggerValueBeatsPerMinute"))
+            Avg("heart_rate_alert", "Pulswarnung", "bpm", "triggerValueBeatsPerMinute"),
+            Avg("heart_rate_alert_threshold", "Schwelle der Pulswarnung", "bpm", "thresholdBeatsPerMinute"))
             with { Mode = FetchMode.List, ApiVersion = Beta, ChunkDays = 90 },
         Interval("mindfulness-session", "mindfulnessSession", Vitals, MindfulnessScope,
-            Metric("mindfulness_minutes", "Achtsamkeit", "min", Aggregation.Sum, IntervalMinutes))
+            Metric("mindfulness_minutes", "Achtsamkeit", "min", Aggregation.Sum, IntervalMinutes),
+            Avg("mindfulness_heart_rate", "Puls bei Achtsamkeit", "bpm", "heartRateSummary.averageBeatsPerMinute"),
+            Avg("mindfulness_heart_rate_start", "Puls zu Beginn der Achtsamkeit", "bpm", "heartRateSummary.startBeatsPerMinute"),
+            Avg("mindfulness_heart_rate_end", "Puls am Ende der Achtsamkeit", "bpm", "heartRateSummary.endBeatsPerMinute"))
             with { ApiVersion = Beta, ChunkDays = 90 },
 
         Dense(Interval("steps", "steps", Activity, ActivityScope, Sum("steps", "Schritte", "Schritte", "count"))),
@@ -147,7 +163,10 @@ internal static class GoogleDataTypeCatalog
         Dense(Interval("active-energy-burned", "activeEnergyBurned", Activity, ActivityScope,
             Sum("calories_active", "Aktive Kalorien", "kcal", "kcal"))),
         Dense(Interval("active-zone-minutes", "activeZoneMinutes", Activity, ActivityScope,
-            Sum("active_zone_minutes", "Aktivzonenminuten", "min", "activeZoneMinutes"))),
+            Sum("active_zone_minutes", "Aktivzonenminuten", "min", "activeZoneMinutes"),
+            ActiveZone("active_zone_minutes_fat_burn", "Aktivzonenminuten Fettverbrennung", "FAT_BURN"),
+            ActiveZone("active_zone_minutes_cardio", "Aktivzonenminuten Cardio", "CARDIO"),
+            ActiveZone("active_zone_minutes_peak", "Aktivzonenminuten Spitze", "PEAK"))),
         Dense(Interval("active-minutes", "activeMinutes", Activity, ActivityScope,
             ActiveLevel("active_minutes_light", "Aktive Minuten leicht", "LIGHT"),
             ActiveLevel("active_minutes_moderate", "Aktive Minuten moderat", "MODERATE"),
@@ -180,7 +199,9 @@ internal static class GoogleDataTypeCatalog
             Avg("hrv_sdnn", "HRV im Verlauf (SDNN)", "ms", "standardDeviationMilliseconds"))),
         Dense(Sample("oxygen-saturation", "oxygenSaturation", Vitals, MeasurementScope, Avg("spo2", "SpO2 im Verlauf", "%", "percentage"))),
         // Der Aufbau von sensorData ist noch Beta, deshalb bleibt hier das Original-JSON erhalten.
-        Sample("skin-temperature-sensors", "skinTemperatureSensors", Vitals, MeasurementScope)
+        Sample("skin-temperature-sensors", "skinTemperatureSensors", Vitals, MeasurementScope,
+            SensorTemperature("skin_temperature_sensor", "Hauttemperatur im Verlauf", "SKIN_TEMPERATURE_SENSOR"),
+            SensorTemperature("device_temperature", "Gerätetemperatur im Verlauf", "INTERNAL_DEVICE_TEMPERATURE_SENSOR"))
             with { Mode = FetchMode.List, ApiVersion = Beta, ChunkDays = 7 },
         Dense(Sample("heart-rate", "heartRate", Vitals, MeasurementScope, Avg("heart_rate", "Puls", "bpm", "beatsPerMinute")))
             with { ChunkDays = 3 },
@@ -282,6 +303,15 @@ internal static class GoogleDataTypeCatalog
 
     private static GoogleMetric ActiveLevel(string key, string label, string level) =>
         Metric(key, label, "min", Aggregation.Sum, v => FromList(v, "activeMinutesByActivityLevel", "activityLevel", level, "activeMinutes"));
+
+    private static GoogleMetric ActiveZone(string key, string label, string zone) =>
+        Metric(key, label, "min", Aggregation.Sum, v => Text(v, "heartRateZone") == zone ? Number(v, "activeZoneMinutes") : null);
+
+    private static GoogleMetric ExerciseZone(string key, string label, string field) =>
+        Metric(key, label, "min", Aggregation.Sum, v => Seconds(v, $"metricsSummary.heartRateZoneDurations.{field}") / 60);
+
+    private static GoogleMetric SensorTemperature(string key, string label, string sensor) =>
+        Metric(key, label, "°C", Aggregation.Average, v => FromList(v, "sensorData", "metadata.sensorType", sensor, "temperatureCelsius"));
 
     private static GoogleMetric MinutesWhen(string key, string label, string property, string expected) =>
         Metric(key, label, "min", Aggregation.Sum, v => Text(v, property) == expected ? IntervalMinutes(v) : null);
