@@ -6,9 +6,8 @@ using HealthDataCollector.Core.Ports;
 namespace HealthDataCollector.Import;
 
 /// <summary>
-/// Sicherung der App Periodical. Sie enthält nur Periodentage. Den Eisprung berechnet die App beim Anzeigen,
+/// Sicherung der App Periodical. Den Eisprung berechnet die App beim Anzeigen,
 /// deshalb rechnet der Import ihn genauso aus: Länge des Zyklus minus eine feste Zahl Tage.
-/// Andere Formeln bietet die Seite Einstellungen, sie gehen von der gespeicherten Zykluslänge aus.
 /// </summary>
 internal sealed class PeriodicalFormat : IHealthFileFormat
 {
@@ -20,111 +19,115 @@ internal sealed class PeriodicalFormat : IHealthFileFormat
     /// <summary>Beginn nach einer Pause, zum Beispiel einer Schwangerschaft. Der Zyklus davor zählt nicht.</summary>
     private const string PeriodStartWithoutCalculation = "12";
 
-    private const int DefaultLutealDays = 14;
     private const int DefaultMaximumCycle = 183;
     private const int SmallestMaximumCycle = 60;
+
+    /// <summary>Die Datei nennt nur Nummern. Die Namen stehen in der App.</summary>
+    private static readonly Dictionary<string, (string Topic, string Text)> Symptoms = new()
+    {
+        ["1"] = (NoteTopics.Event, "Geschlechtsverkehr"),
+        ["2"] = (NoteTopics.Symptom, "Krämpfe"),
+        ["3"] = (NoteTopics.Symptom, "Rückenschmerzen"),
+        ["4"] = (NoteTopics.Symptom, "Mittelschmerz links"),
+        ["5"] = (NoteTopics.Symptom, "Mittelschmerz rechts"),
+        ["6"] = (NoteTopics.Symptom, "Brustschmerzen"),
+        ["7"] = (NoteTopics.Symptom, "Candida"),
+        ["8"] = (NoteTopics.Symptom, "Ausfluss"),
+        ["9"] = (NoteTopics.Symptom, "Starke Blutung"),
+        ["10"] = (NoteTopics.Symptom, "Temperaturschwankungen"),
+        ["11"] = (NoteTopics.Symptom, "Pickel"),
+        ["12"] = (NoteTopics.Symptom, "Blähungen"),
+        ["13"] = (NoteTopics.Symptom, "Ohnmacht"),
+        ["14"] = (NoteTopics.Mood, "Mürrisch"),
+        ["15"] = (NoteTopics.Symptom, "Übelkeit"),
+        ["16"] = (NoteTopics.Symptom, "Heißhunger"),
+        ["17"] = (NoteTopics.Symptom, "Kopfschmerzen oder Migräne"),
+        ["18"] = (NoteTopics.Event, "Pille genommen"),
+        ["19"] = (NoteTopics.Symptom, "Zwischenblutung"),
+        ["20"] = (NoteTopics.Mood, "Müde"),
+        ["21"] = (NoteTopics.Mood, "Energiegeladen"),
+        ["22"] = (NoteTopics.Mood, "Traurig"),
+        ["23"] = (NoteTopics.Mood, "Gereizt"),
+    };
 
     public string? ArchiveEntry => null;
 
     public IReadOnlyList<string> ArchiveExtras => [];
 
-    public SourceCatalog Catalog { get; } = new(Source,
-    [
-        new DataType("periodical", "Zyklus", 1,
-        [
-            new Metric(CycleKeys.Ovulation, "Eisprung, berechnet für Zyklustag", "Tag", Aggregation.Average),
-            new Metric(CycleKeys.Length, "Zykluslänge", "Tage", Aggregation.Average),
-            new Metric("period_intensity", "Stärke der Blutung", "von 4", Aggregation.Average),
-        ]),
-    ]);
+    public SourceCatalog Catalog { get; } = CycleFile.Catalog(Source, "periodical", CycleMetrics.Ovulation);
 
-    public bool Matches(HealthFileContent content) => content.Main.StartsWith('[');
+    public bool Matches(HealthFileContent content) =>
+        content.Main.StartsWith('[') && content.Main.Contains("\"data\"", StringComparison.Ordinal);
 
-    public ImportedFile Read(HealthFileContent content, string? profile, TimeZoneInfo zone)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(content.Main);
-            return Read(document.RootElement, zone);
-        }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
-        {
-            throw new ImportException("Die Datei ist keine lesbare Sicherung aus Periodical.", exception);
-        }
-    }
+    public ImportedFile Read(HealthFileContent content, string? profile, TimeZoneInfo zone) =>
+        JsonExport.Read(content, Source, root => Read(root, zone));
 
     private static ImportedFile Read(JsonElement root, TimeZoneInfo zone)
     {
         var tables = root.EnumerateArray().SelectMany(t => t.EnumerateObject()).ToLookup(t => t.Name, t => t.Value);
-        if (!tables.Contains("data"))
-        {
-            throw new ImportException("Die Datei ist keine lesbare Sicherung aus Periodical.");
-        }
-
-        var rows = tables["data"].SelectMany(t => t.EnumerateArray()).ToList();
-        var days = new SortedDictionary<DateOnly, (string Type, double? Intensity)>();
+        var file = new CycleFile(Source, zone);
+        var days = new SortedDictionary<DateOnly, string>();
         var skipped = 0;
-        foreach (var row in rows)
+
+        IEnumerable<(JsonElement Row, DateOnly Day)> Rows(string table)
         {
-            if (!DateOnly.TryParseExact(Text(row, "eventdate"), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            foreach (var row in tables[table].SelectMany(t => t.EnumerateArray()))
             {
-                skipped++;
-            }
-            else if (Text(row, "eventtype") is PeriodStart or PeriodDay or PeriodStartWithoutCalculation)
-            {
-                days.TryAdd(day, (Text(row, "eventtype"), Values.Positive(Text(row, "intensity"))));
+                if (DateOnly.TryParseExact(row.Text("eventdate"), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+                {
+                    yield return (row, day);
+                }
+                else
+                {
+                    skipped++;
+                }
             }
         }
 
-        var options = tables["options"].SelectMany(t => t.EnumerateArray()).ToLookup(o => Text(o, "name"), o => Text(o, "value"));
-        var luteal = Option(options["luteal_length"], DefaultLutealDays);
-        var maximum = Math.Max(Option(options["maximum_cycle_length"], DefaultMaximumCycle), SmallestMaximumCycle);
-
-        var values = new List<(DateOnly Day, MetricValue Value)>();
-        foreach (var (day, entry) in days)
+        foreach (var (row, day) in Rows("data"))
         {
-            if (entry.Intensity is { } intensity)
+            if (row.Text("eventtype") is PeriodStart or PeriodDay or PeriodStartWithoutCalculation && days.TryAdd(day, row.Text("eventtype")))
             {
-                values.Add((day, new MetricValue("period_intensity", intensity)));
+                file.AddBleeding(day, Values.Positive(row.Text("intensity")));
             }
         }
 
-        AddCycles(values, days, luteal, maximum);
-        var points = values
-            .GroupBy(v => v.Day, v => v.Value)
-            .Select(g => Values.Point(g.Key.ToDateTime(TimeOnly.MinValue), zone, [.. g]))
-            .ToList();
-        return new ImportedFile(Source, points, skipped,
-        [
-            $"Periodical speichert keinen Eisprung, die App berechnet ihn. Hier gilt dieselbe Formel: Zykluslänge minus {luteal} Tage. Für den laufenden Zyklus fehlt er deshalb noch. Andere Formeln stehen in den Einstellungen.",
-            "Symptome und Notizen sind nicht übernommen.",
-        ]);
+        foreach (var (row, day) in Rows("symptoms"))
+        {
+            var (topic, text) = Symptoms.GetValueOrDefault(row.Text("symptom"), (NoteTopics.Symptom, $"Symptom {row.Text("symptom")}"));
+            file.Mark(day, topic, text);
+        }
+
+        foreach (var (row, day) in Rows("notes"))
+        {
+            file.Write(day, NoteTopics.General, row.Text("content"));
+        }
+
+        var options = tables["options"].SelectMany(t => t.EnumerateArray()).ToLookup(o => o.Text("name"), o => o.Text("value"));
+        var luteal = Option(options["luteal_length"], OvulationCalculator.DefaultLutealDays);
+        AddCycles(file, days, luteal, Math.Max(Option(options["maximum_cycle_length"], DefaultMaximumCycle), SmallestMaximumCycle));
+        return file.ToFile(
+            skipped,
+            $"Periodical speichert keinen Eisprung, die App berechnet ihn. Hier gilt dieselbe Formel: Zykluslänge minus {luteal} Tage. Für den laufenden Zyklus fehlt er deshalb noch. Andere Formeln stehen in den Einstellungen.");
     }
 
-    private static void AddCycles(
-        List<(DateOnly Day, MetricValue Value)> values, SortedDictionary<DateOnly, (string Type, double? Intensity)> days, int luteal, int maximum)
+    private static void AddCycles(CycleFile file, SortedDictionary<DateOnly, string> days, int luteal, int maximum)
     {
-        var starts = days.Where(d => d.Value.Type != PeriodDay).ToList();
+        var starts = days.Where(d => d.Value != PeriodDay).ToList();
         foreach (var (start, next) in starts.Zip(starts.Skip(1)))
         {
             var length = next.Key.DayNumber - start.Key.DayNumber;
-            if (next.Value.Type == PeriodStartWithoutCalculation || length > maximum)
+            if (next.Value == PeriodStartWithoutCalculation || length > maximum)
             {
                 continue;
             }
 
-            values.Add((start.Key, new MetricValue(CycleKeys.Length, length)));
-            var cycleDay = length - luteal;
-            var ovulation = start.Key.AddDays(cycleDay - 1);
-            if (ovulation > days.Keys.Last(d => d < next.Key))
-            {
-                values.Add((ovulation, new MetricValue(CycleKeys.Ovulation, cycleDay)));
-            }
+            var cycleDay = OvulationCalculator.CycleDay(length, luteal);
+            var lastBleeding = days.Keys.Last(d => d < next.Key);
+            file.AddCycle(start.Key, length, cycleDay is { } day && start.Key.AddDays(day - 1) > lastBleeding ? day : null);
         }
     }
 
     private static int Option(IEnumerable<string> values, int fallback) =>
         int.TryParse(values.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0 ? value : fallback;
-
-    private static string Text(JsonElement row, string name) => row.TryGetProperty(name, out var value) ? value.ToString() : "";
 }

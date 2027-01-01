@@ -26,16 +26,23 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
         transaction.Commit();
     }
 
-    public void ReplaceImport(string source, IReadOnlyList<DataPoint> points)
+    public void ReplaceImport(string source, IReadOnlyList<DataPoint> points, IReadOnlyList<Note> notes)
     {
         ArgumentNullException.ThrowIfNull(points);
-        if (points.Count == 0)
-        {
-            return;
-        }
-
+        ArgumentNullException.ThrowIfNull(notes);
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
+        if (points.Count > 0)
+        {
+            ReplacePoints(connection, transaction, source, points);
+        }
+
+        ReplaceNotes(connection, transaction, source, points, notes);
+        transaction.Commit();
+    }
+
+    private static void ReplacePoints(SqliteConnection connection, SqliteTransaction transaction, string source, IReadOnlyList<DataPoint> points)
+    {
         var used = points.SelectMany(p => p.Values).Select(v => v.MetricKey).ToHashSet();
         var metricIds = ReadMetricIds(connection, transaction, "source", source).Where(m => used.Contains(m.Key)).ToDictionary();
         var days = points.Select(p => p.Day).Distinct().ToList();
@@ -57,7 +64,39 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
 
         InsertSamples(connection, transaction, metricIds, points);
         UpdateCondensedValues(connection, transaction, metricIds.Values, days);
-        transaction.Commit();
+    }
+
+    private static void ReplaceNotes(
+        SqliteConnection connection, SqliteTransaction transaction, string source, IReadOnlyList<DataPoint> points, IReadOnlyList<Note> notes)
+    {
+        if (notes.Count == 0)
+        {
+            return;
+        }
+
+        var days = notes.Select(n => DateOnly.FromDateTime(n.LocalTime)).Concat(points.Select(p => p.Day)).ToList();
+        foreach (var topic in notes.Select(n => n.Topic).Distinct())
+        {
+            connection.Execute(
+                "DELETE FROM note WHERE source = $source AND topic = $topic AND local_ts >= $start AND local_ts < $end",
+                transaction,
+                ("$source", source),
+                ("$topic", topic),
+                ("$start", days.Min().ToSeconds()),
+                ("$end", days.Max().AddDays(1).ToSeconds()));
+        }
+
+        foreach (var note in notes)
+        {
+            connection.Execute(
+                "INSERT INTO note (source, local_ts, offset_min, topic, text) VALUES ($source, $time, $offset, $topic, $text)",
+                transaction,
+                ("$source", source),
+                ("$time", note.LocalTime.ToSeconds()),
+                ("$offset", note.OffsetMinutes),
+                ("$topic", note.Topic),
+                ("$text", note.Text));
+        }
     }
 
     public void PreferSource(string metricKey, string source)

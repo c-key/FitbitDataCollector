@@ -35,7 +35,7 @@ flowchart LR
 
 ## Ansätze und wie weit sie hier gehen
 
-**Ports und Adapter (hexagonale Architektur): ja.** Die Fitbit-API wurde abgeschaltet. Mit Ports trifft so etwas nur ein Projekt. Für `IHealthSource` gibt es drei Adapter: Google, Garmin und den Demo-Modus. Für `IHealthFileFormat` gibt es openScale, MediLog und Periodical.
+**Ports und Adapter (hexagonale Architektur): ja.** Die Fitbit-API wurde abgeschaltet. Mit Ports trifft so etwas nur ein Projekt. Für `IHealthSource` gibt es drei Adapter: Google, Garmin und den Demo-Modus. Für `IHealthFileFormat` gibt es acht: openScale, MediLog, Periodical, Drip, Mensinator, Blue Moon, Clue und Flo.
 
 **CQRS: nur getrennte Schnittstellen.** `IHealthArchive` schreibt, `IHealthQueries` liest direkt das, was ein Diagramm braucht. Beide nutzen dieselbe Datenbank. Getrennte Datenbanken, Befehls-Bus und Event Sourcing würden hier nur Code kosten: Es gibt einen Schreiber und wenige Leser.
 
@@ -80,32 +80,56 @@ Schlaf und Training liegen zusätzlich im Original-JSON in `record`. Dieses JSON
 
 Ein Konto ruft nur eine Quelle ab, dazu kommen importierte Dateien. Jede Zeile in `metric` gehört zu einer Quelle, der Schlüssel `weight` hat also eine Zeile für Garmin und eine für openScale. Abruf und Import ersetzen nur Werte ihrer eigenen Quelle.
 
-Summen über zwei Quellen gibt es nicht, sonst zählten Schritte doppelt. `v_metric` liefert je Schlüssel eine Quelle: die in `preference` gewählte, sonst die des Kontos, sonst einen Import. Quellen ohne Werte zählen nicht.
+Melden zwei Quellen für dieselbe Zeit Werte, überschreibt keine die andere. Erst beim Lesen entscheidet der Rang: die in `preference` gewählte Quelle, dann die des Kontos, dann die Importe.
+
+- `v_daily_merged` nimmt für jeden Tag die ranghöchste Quelle mit Werten. Die übrigen füllen Lücken.
+- Summen und Mittelwerte über Quellen gibt es nicht. Uhr und App melden oft denselben Spaziergang, Schritte zählten sonst doppelt.
+- Der Tag wird als Ganzes übernommen. Verläufe zweier Geräte innerhalb eines Tages zu mischen ergäbe Sprünge, die keine Messung zeigen.
+- Zyklen vergleicht `CalculatedCycleLength` nach Überlappung. Steht der Beginn in zwei Apps um einen Tag versetzt, zählte derselbe Zyklus sonst doppelt.
+- `v_daily`, `v_sample` und `/series?source=` zeigen jede Quelle einzeln.
+
+Notizen haben keinen Rang, die Oberfläche zeigt alle mit ihrer Quelle.
 
 ### Eine weitere App anbinden
 
-1. In `src/Import` eine Klasse anlegen, die `IHealthFileFormat` umsetzt: Katalog der Messreihen, Erkennung am Inhalt, Übersetzung in `DataPoint`.
+1. In `src/Import` eine Klasse anlegen, die `IHealthFileFormat` umsetzt: Katalog der Messreihen, Erkennung am Inhalt, Übersetzung in `DataPoint` und `Note`. Zyklus-Apps nutzen `CycleFile`, das aus Blutungstagen Zyklen bildet.
 2. Sie in `HealthFileImporter.BuiltIn` eintragen. Datenbank, Oberfläche und Einstellungen richten sich nach dem Katalog.
 3. Für vorhandene Messgrößen denselben Schlüssel mit derselben Bezeichnung und Einheit verwenden. Ein Test vergleicht alle Kataloge.
 4. Neue Messreihen in [messreihen.md](messreihen.md#aus-importierten-dateien) eintragen und einen Test mit einer erfundenen Datei schreiben.
 
-Eine Zyklus-App liefert `cycle_length_actual` am ersten Tag des Zyklus. Damit funktionieren die wählbaren Eisprung-Formeln ohne weiteren Code.
+Eine Zyklus-App liefert `cycle_length_actual` am ersten Tag des Zyklus. Damit funktionieren Vorhersage und Eisprung-Formeln ohne weiteren Code.
+
+Die meisten Apps stehen unter GPL oder AGPL, der Collector unter MIT. Aus ihrem Quellcode stammen deshalb nur Dateiaufbau und Rechenregeln, der Code ist selbst geschrieben.
 
 Nachladbare Plug-in-Dateien gibt es absichtlich nicht. Fremder Code liefe mit Zugriff auf alle Gesundheitsdaten und gespeicherten Zugänge.
 
 ### Formeln wirken beim Lesen
 
-`PersonalizedQueries` liegt vor `IHealthQueries` und rechnet BMI und Eisprung nach den Einstellungen des Kontos um. Die Datenbank behält die Werte der App, deshalb lässt sich jede Wahl zurücknehmen. Direkte SQL-Abfragen und der Export der Datenbank zeigen die gespeicherten Werte.
+`PersonalizedQueries` liegt vor `IHealthQueries` und ergänzt berechnete Messreihen nach den Einstellungen des Kontos. Jede ist eine Klasse zu `ICalculatedMetric`. `CycleOutlook` berechnet die Vorhersage. Die Datenbank behält die Werte der App, deshalb lässt sich jede Wahl zurücknehmen. Direkte SQL-Abfragen und der Export der Datenbank zeigen die gespeicherten Werte.
 
 | Auswahl | Rechnung | Herkunft |
 |---|---|---|
-| BMI üblich | Gewicht / Größe² | WHO |
+| BMI klassisch (Standard) | Gewicht / Größe² | WHO, ebenso openScale und MediLog |
 | BMI nach Trefethen | 1,3 · Gewicht / Größe^2,5 | [Vorschlag eines Mathematikers](https://people.maths.ox.ac.uk/trefethen/bmi.pdf), medizinisch nicht anerkannt |
-| Eisprung wie Periodical (Standard) | Zykluslänge minus 14, einstellbar in der App | entspricht der [Regel von Knaus](https://flexikon.doccheck.com/de/Kalendermethode) |
+| Eisprung wie in der App (Standard) | Periodical: Zykluslänge minus 14, in der App einstellbar. Mensinator: eigener Durchschnitt. Drip: symptothermal | 14 Tage entsprechen der [Regel von Knaus](https://flexikon.doccheck.com/de/Kalendermethode) |
 | Eisprung mit eigenen Tagen | Zykluslänge minus eigene Zahl | |
 | Eisprung nach Zykluslänge | Abzug 8, 11, 12 oder 13 Tage, bei kurzen Zyklen weniger | [Bull et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6710244/), 612.613 Zyklen |
+| Eisprung, eigener Durchschnitt | Mittlerer Zyklustag der letzten fünf eingetragenen, mindestens zwei | Mensinator |
+| Eisprung, symptothermal | Drei höhere Temperaturen nach sechs niedrigeren, bestätigt durch Zervixschleim oder Muttermund | Regeln wie in Drip |
+| Periode, Durchschnitt aller (Standard) | Mittlere Zykluslänge, gerundet | Drip, Blue Moon |
+| Periode, letzte fünf | Mittlere Zykluslänge, abgerundet | Mensinator |
+| Periode vom Eisprung aus | Eingetragener Eisprung plus eigene mittlere zweite Hälfte | Mensinator |
+| Fruchtbar nach Ogino (Standard) | Kürzester Zyklus minus 18 bis längster minus 11 | [Kalendermethode](https://www.bionity.com/de/lexikon/Knaus-Ogino-Verh%C3%BCtungsmethode.html), entspricht Periodical mit 14 Tagen |
+| Fruchtbar nach Knaus | Kürzester Zyklus minus 17 bis längster minus 13 | wie oben |
+| Fruchtbar Tag 8 bis 19 | Nur bei Zyklen von 26 bis 32 Tagen | Standard Days Method |
+| Fruchtbar Tag 11 bis 20 | Fest | Blue Moon |
+| Fruchtbar nach Minus-8-Regel | Frühester Temperaturanstieg minus 8 Tage, unter zwölf Zyklen höchstens die ersten fünf Tage unfruchtbar | [Frank-Herrmann 2007](https://www.sensiplan.nl/wp-content/uploads/2020/05/The-effectiveness-of-a-fertility-awareness-based-method.pdf), ebenso Drip |
 
-Die Skalen der DGE folgen der [Übersicht von LADR](https://www.ladr.de/fuer-aerztinnen/fachinformationen/rechner-formeln/bmi-body-mass-index). Die Altersskala (NRC 1989) und die WHO-Werte für asiatische Bevölkerungen sind nur aus Sekundärquellen übernommen.
+Der Spielraum der Vorhersage stammt aus Drip: ein Tag bei einer Streuung unter 1,5 Tagen, sonst zwei, ab drei Zyklen. Liegt der letzte Beginn mehr als 99 Tage zurück, gibt es keine Vorhersage, weil dann wahrscheinlich ein Eintrag fehlt.
+
+Die Warnungen zum Zyklus folgen der [FIGO](https://obgyn.onlinelibrary.wiley.com/doi/10.1002/ijgo.12666): 24 bis 38 Tage Länge, höchstens 8 Tage Blutung.
+
+Die Skalen der DGE folgen der [Übersicht von LADR](https://www.ladr.de/fuer-aerztinnen/fachinformationen/rechner-formeln/bmi-body-mass-index). Die Altersskala (NRC 1989) und die WHO-Werte für asiatische Bevölkerungen sind nur aus Sekundärquellen übernommen. Die Werte für Kinder folgen den [Kurven der WHO](https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators/bmi-for-age) und der IOTF-Tabelle (doi:10.1111/j.2047-6310.2012.00064.x), beide gelesen aus den Tabellen in openScale.
 
 ## Mehrere Konten
 

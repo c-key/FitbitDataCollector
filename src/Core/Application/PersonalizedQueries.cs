@@ -4,63 +4,78 @@ using HealthDataCollector.Core.Ports;
 namespace HealthDataCollector.Core.Application;
 
 /// <summary>
-/// Wendet die persönlichen Einstellungen beim Lesen an: die Formel für den BMI und die für den Eisprung.
+/// Wendet die persönlichen Einstellungen beim Lesen an und ergänzt berechnete Messreihen: BMI, Zykluslänge, Dauer der Blutung und Eisprung.
 /// Gespeichert bleibt, was die Quelle geliefert hat. Deshalb lässt sich jede Wahl jederzeit ändern.
 /// </summary>
 public sealed class PersonalizedQueries(IHealthQueries stored, ISettingsStore settings) : IHealthQueries
 {
     private const int SecondsPerDay = 86_400;
 
-    /// <summary>So weit vor dem Zeitraum kann ein Zyklus begonnen haben, dessen Eisprung hineinfällt.</summary>
-    private const int LongestCycleDays = 366;
-
-    private static readonly DateTime FirstDay = new(1970, 1, 1);
-    private static readonly DateTime LastDay = new(2200, 1, 1);
+    private readonly IReadOnlyList<ICalculatedMetric> _calculated =
+    [
+        new CalculatedBmi(stored), new CalculatedCycleLength(stored), new CalculatedBleeding(stored), new CalculatedOvulation(stored),
+    ];
 
     public IReadOnlyList<MetricOverview> GetMetrics()
     {
         var personal = settings.Load();
-        return [.. stored.GetMetrics().Select(m => Apply(m, personal))];
-    }
-
-    public Series? GetSeries(string metricKey, DateTime localFrom, DateTime localTo, int maxPoints)
-    {
-        var series = stored.GetSeries(metricKey, localFrom, localTo, maxPoints);
-        var personal = settings.Load();
-        if (series is null)
+        var metrics = stored.GetMetrics().ToList();
+        foreach (var calculated in _calculated.Where(c => c.Applies(personal)))
         {
-            return null;
-        }
-
-        if (BmiFactor(metricKey, personal) is { } factor)
-        {
-            return series with
+            var days = calculated.GetDays(personal, AllDays, source: null);
+            if (days.Count == 0)
             {
-                Metric = ToTrefethen(series.Metric),
-                Points = [.. series.Points.Select(p => new SeriesPoint(p.LocalTime, p.Value * factor, p.Min * factor, p.Max * factor))],
-            };
+                continue;
+            }
+
+            var index = metrics.FindIndex(m => m.Metric.Key == calculated.Key);
+            var overview = new MetricOverview(
+                calculated.Describe(personal),
+                calculated.Group,
+                index >= 0 ? metrics[index].Source : days[^1].Source,
+                days[0].Day,
+                days[^1].Day,
+                days[^1].Value);
+            if (index >= 0)
+            {
+                metrics[index] = overview;
+            }
+            else
+            {
+                metrics.Insert(metrics.FindIndex(m => m.Metric.Key == calculated.BasedOn) + 1, overview);
+            }
         }
 
-        return Recalculates(metricKey, personal)
-            ? new Series(series.Metric, SecondsPerDay, [.. Ovulations(personal, localFrom, localTo).Select(o => new SeriesPoint(o.Day, o.CycleDay, o.CycleDay, o.CycleDay))])
-            : series;
+        return metrics;
     }
 
-    public IEnumerable<ExportRow> Export(string metricKey, DayRange range)
+    public Series? GetSeries(string metricKey, DateTime localFrom, DateTime localTo, int maxPoints, string? source = null)
     {
         var personal = settings.Load();
-        if (Recalculates(metricKey, personal))
-        {
-            // Der Zeitpunkt ist ein berechneter Tag, keine Messung. Eine Zeitzone hat er nicht.
-            return Ovulations(personal, range.Start.ToDateTime(TimeOnly.MinValue), range.End.ToDateTime(TimeOnly.MinValue))
-                .Select(o => new ExportRow(new DateTimeOffset(o.Day, TimeSpan.Zero), o.CycleDay));
-        }
+        return Find(metricKey, personal) is { } calculated
+            ? new Series(
+                calculated.Describe(personal),
+                SecondsPerDay,
+                [.. calculated.GetDays(personal, DayRange.Covering(localFrom, localTo), source)
+                    .Select(d => new SeriesPoint(d.Day.ToDateTime(TimeOnly.MinValue), d.Value, d.Min, d.Max, d.Source))])
+            : stored.GetSeries(metricKey, localFrom, localTo, maxPoints, source);
+    }
 
-        var rows = stored.Export(metricKey, range);
-        return BmiFactor(metricKey, personal) is { } factor ? rows.Select(r => r with { Value = r.Value * factor }) : rows;
+    public IReadOnlyList<DailyValue> GetDays(string metricKey, DayRange range, string? source = null)
+    {
+        var personal = settings.Load();
+        return Find(metricKey, personal)?.GetDays(personal, range, source) ?? stored.GetDays(metricKey, range, source);
+    }
+
+    public IEnumerable<ExportRow> Export(string metricKey, DayRange range, string? source = null)
+    {
+        var personal = settings.Load();
+        return Find(metricKey, personal)?.Export(personal, range, source) ?? stored.Export(metricKey, range, source);
     }
 
     public IReadOnlyList<MetricSource> GetSources() => stored.GetSources();
+
+    public IReadOnlyList<StoredNote> GetNotes(DayRange range, int limit) => stored.GetNotes(range, limit);
 
     public IReadOnlyList<StoredRecord> GetRecords(string dataTypeId, DayRange range, int limit) => stored.GetRecords(dataTypeId, range, limit);
 
@@ -70,47 +85,8 @@ public sealed class PersonalizedQueries(IHealthQueries stored, ISettingsStore se
 
     public IReadOnlyList<Cadence> GetCadences() => stored.GetCadences();
 
-    private static bool Recalculates(string metricKey, PersonalSettings personal) =>
-        metricKey == CycleKeys.Ovulation && personal.OvulationMethod != OvulationMethod.App;
+    internal static DayRange AllDays { get; } = new(new DateOnly(1900, 1, 1), new DateOnly(2200, 1, 1));
 
-    private static double? BmiFactor(string metricKey, PersonalSettings personal) =>
-        metricKey == BodyMassIndex.Key && personal is { BmiFormula: BmiFormula.Trefethen, HeightCm: { } height }
-            ? BodyMassIndex.ToTrefethen(1, height)
-            : null;
-
-    private static Metric ToTrefethen(Metric metric) => metric with { Label = "BMI nach Trefethen", Unit = "kg/m^2,5" };
-
-    private MetricOverview Apply(MetricOverview overview, PersonalSettings personal)
-    {
-        if (BmiFactor(overview.Metric.Key, personal) is { } factor)
-        {
-            return overview with { Metric = ToTrefethen(overview.Metric), LastDayValue = overview.LastDayValue * factor };
-        }
-
-        if (!Recalculates(overview.Metric.Key, personal) || Ovulations(personal, FirstDay, LastDay).ToList() is not { Count: > 0 } days)
-        {
-            return overview;
-        }
-
-        return overview with
-        {
-            FirstDay = DateOnly.FromDateTime(days[0].Day),
-            LastDay = DateOnly.FromDateTime(days[^1].Day),
-            LastDayValue = days[^1].CycleDay,
-        };
-    }
-
-    private IEnumerable<(DateTime Day, int CycleDay)> Ovulations(PersonalSettings personal, DateTime from, DateTime to)
-    {
-        // Ein Zeitraum über einem Jahr liefert immer Tageswerte, hier also je Zyklus einen Punkt.
-        var cycles = stored.GetSeries(CycleKeys.Length, from.AddDays(-LongestCycleDays), to, int.MaxValue)?.Points ?? [];
-        foreach (var cycle in cycles)
-        {
-            if (OvulationCalculator.CycleDay(personal.OvulationMethod, (int)cycle.Value, personal.LutealDays) is { } cycleDay
-                && cycle.LocalTime.AddDays(cycleDay - 1) is var day && day >= from.Date && day < to)
-            {
-                yield return (day, cycleDay);
-            }
-        }
-    }
+    private ICalculatedMetric? Find(string metricKey, PersonalSettings personal) =>
+        _calculated.FirstOrDefault(c => c.Key == metricKey && c.Applies(personal));
 }

@@ -14,10 +14,11 @@ public interface IHealthArchive
     /// <summary>
     /// Ersetzt die Messreihen aus einer Exportdatei vom ersten bis zum letzten Tag der Datei. So erzeugt ein zweiter Import
     /// nichts doppelt, und in der App gelöschte Einträge verschwinden auch hier. Andere Quellen bleiben unverändert.
+    /// Notizen ersetzt der Import ebenso, aber nur zu den Themen, die in der Datei vorkommen.
     /// </summary>
-    void ReplaceImport(string source, IReadOnlyList<DataPoint> points);
+    void ReplaceImport(string source, IReadOnlyList<DataPoint> points, IReadOnlyList<Note> notes);
 
-    /// <summary>Legt fest, welche Quelle Diagramme und Export zeigen, wenn es für eine Messreihe mehrere gibt.</summary>
+    /// <summary>Legt fest, welche Quelle an Tagen mit mehreren gilt.</summary>
     void PreferSource(string metricKey, string source);
 
     DateOnly? GetLastDayWithData(DataType type);

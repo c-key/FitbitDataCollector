@@ -58,7 +58,7 @@ internal static class FileContent
         }
 
         var main = texts.Keys.FirstOrDefault(mains.Contains)
-            ?? throw new ImportException("Das ZIP enthält keine Messwerte. In openScale ist der CSV-Export richtig, nicht die Sicherung der Datenbank.");
+            ?? throw new ImportException("Das ZIP enthält keine bekannte Datei mit Messwerten. In openScale ist der CSV-Export richtig, nicht die Sicherung der Datenbank. Bei anderen Apps packe das ZIP aus und wähle die Datei darin.");
         return new HealthFileContent(texts[main], texts);
     }
 

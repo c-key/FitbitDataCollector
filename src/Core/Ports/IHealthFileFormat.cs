@@ -33,8 +33,10 @@ public interface IHealthFileFormat
 public sealed record HealthFileContent(string Main, IReadOnlyDictionary<string, string> Others);
 
 /// <param name="SkippedRows">Zeilen ohne lesbares Datum.</param>
-/// <param name="Notes">Was beim Lesen angenommen oder weggelassen wurde.</param>
-public sealed record ImportedFile(string Source, IReadOnlyList<DataPoint> Points, int SkippedRows, IReadOnlyList<string> Notes);
+/// <param name="Notes">Was die Person in der App dazugeschrieben oder angekreuzt hat.</param>
+/// <param name="Hints">Was beim Lesen angenommen oder weggelassen wurde.</param>
+public sealed record ImportedFile(
+    string Source, IReadOnlyList<DataPoint> Points, int SkippedRows, IReadOnlyList<Note> Notes, IReadOnlyList<string> Hints);
 
 /// <summary>Die Meldung ist für die Oberfläche gedacht und enthält keine Messwerte.</summary>
 public class ImportException : Exception

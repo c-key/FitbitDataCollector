@@ -23,11 +23,11 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
         using var connection = database.Open();
         return connection.Query(
             """
-            SELECT m.key, m.label, m.unit, m.aggregation, m.group_name, r.first, r.last,
-                   CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END, m.source
+            WITH merged AS MATERIALIZED (SELECT metric, day, value FROM v_daily_merged)
+            SELECT m.key, m.label, m.unit, m.aggregation, m.group_name, r.first, r.last, d.value, m.source
             FROM v_metric m
-            JOIN (SELECT metric_id, min(day) AS first, max(day) AS last FROM daily GROUP BY metric_id) r ON r.metric_id = m.id
-            JOIN daily d ON d.metric_id = m.id AND d.day = r.last
+            JOIN (SELECT metric, min(day) AS first, max(day) AS last FROM merged GROUP BY metric) r ON r.metric = m.key
+            JOIN merged d ON d.metric = m.key AND d.day = r.last
             ORDER BY m.id
             """,
             r => new MetricOverview(
@@ -41,24 +41,45 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
             """
             SELECT m.key, m.source, m.imported, min(d.day), max(d.day)
             FROM metric m JOIN daily d ON d.metric_id = m.id
-            GROUP BY m.id ORDER BY m.imported, m.id
+            GROUP BY m.id ORDER BY m.source IS (SELECT source FROM preference WHERE metric_key = m.key) DESC, m.imported, m.id
             """,
             r => new MetricSource(r.GetString(0), r.GetString(1), r.GetBoolean(2), r.GetString(3).ToDay(), r.GetString(4).ToDay()));
     }
 
-    public Series? GetSeries(string metricKey, DateTime localFrom, DateTime localTo, int maxPoints)
+    public Series? GetSeries(string metricKey, DateTime localFrom, DateTime localTo, int maxPoints, string? source = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxPoints, 1);
         using var connection = database.Open();
-        if (FindMetric(connection, metricKey) is not var (id, metric))
+        if (FindMetric(connection, metricKey) is not { } metric)
         {
             return null;
         }
 
         var span = localTo - localFrom;
-        return span >= DailyFrom || HasOneValuePerDay(connection, id)
-            ? ReadDaily(connection, id, metric, localFrom, localTo)
-            : ReadBuckets(connection, id, metric, localFrom, localTo, ChooseBucket(metric, span, maxPoints));
+        return span >= DailyFrom || HasOneValuePerDay(connection, metricKey, source)
+            ? new Series(
+                metric,
+                SecondsPerDay,
+                [.. ReadDays(connection, metricKey, DayRange.Covering(localFrom, localTo), source)
+                    .Select(d => new SeriesPoint(d.Day.ToDateTime(TimeOnly.MinValue), d.Value, d.Min, d.Max, d.Source))])
+            : ReadBuckets(connection, metric, localFrom, localTo, ChooseBucket(metric, span, maxPoints), source);
+    }
+
+    public IReadOnlyList<DailyValue> GetDays(string metricKey, DayRange range, string? source = null)
+    {
+        using var connection = database.Open();
+        return ReadDays(connection, metricKey, range, source);
+    }
+
+    public IReadOnlyList<StoredNote> GetNotes(DayRange range, int limit)
+    {
+        using var connection = database.Open();
+        return connection.Query(
+            "SELECT local_ts, topic, text, source FROM note WHERE local_ts >= $from AND local_ts < $to ORDER BY local_ts DESC, id LIMIT $limit",
+            r => new StoredNote(r.GetInt64(0).ToLocalTime(), r.GetString(1), r.GetString(2), r.GetString(3)),
+            ("$from", range.Start.ToSeconds()),
+            ("$to", range.End.ToSeconds()),
+            ("$limit", limit));
     }
 
     public IReadOnlyList<StoredRecord> GetRecords(string dataTypeId, DayRange range, int limit)
@@ -84,24 +105,33 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
         return connection.Scalar<string>("SELECT tcx FROM track WHERE exercise_name = $name", ("$name", exerciseName));
     }
 
-    public IEnumerable<ExportRow> Export(string metricKey, DayRange range)
+    public IEnumerable<ExportRow> Export(string metricKey, DayRange range, string? source = null)
     {
         using var connection = database.Open();
-        using var command = connection.Command(
-            """
-            SELECT local_ts, offset_min, value FROM sample
-            WHERE metric_id = (SELECT id FROM v_metric WHERE key = $key) AND local_ts >= $from AND local_ts < $to
-            ORDER BY local_ts, seq
-            """,
-            null,
+        var days = connection.Query(
+            $"SELECT day, metric_id, source FROM {View(source)} WHERE metric = $key AND day >= $from AND day < $to AND ($source IS NULL OR source = $source) ORDER BY day",
+            r => (Day: r.GetString(0).ToDay(), MetricId: r.GetInt64(1), Source: r.GetString(2)),
             ("$key", metricKey),
-            ("$from", range.Start.ToSeconds()),
-            ("$to", range.End.ToSeconds()));
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+            ("$from", range.Start.ToText()),
+            ("$to", range.End.ToText()),
+            ("$source", source));
+        using var command = connection.Command(
+            "SELECT local_ts, offset_min, value FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end ORDER BY local_ts, seq",
+            null,
+            ("$id", 0L),
+            ("$start", 0L),
+            ("$end", 0L));
+        foreach (var day in days)
         {
-            var time = new DateTimeOffset(reader.GetInt64(0).ToLocalTime(), TimeSpan.FromMinutes(reader.GetInt32(1)));
-            yield return new ExportRow(time, reader.GetDouble(2));
+            command.Parameters["$id"].Value = day.MetricId;
+            command.Parameters["$start"].Value = day.Day.ToSeconds();
+            command.Parameters["$end"].Value = day.Day.AddDays(1).ToSeconds();
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var time = new DateTimeOffset(reader.GetInt64(0).ToLocalTime(), TimeSpan.FromMinutes(reader.GetInt32(1)));
+                yield return new ExportRow(time, reader.GetDouble(2), day.Source);
+            }
         }
     }
 
@@ -143,50 +173,57 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
     }
 
     /// <summary>Ruhepuls oder Gewicht ergeben in Stundenabschnitten kein sinnvolles Bild.</summary>
-    private static bool HasOneValuePerDay(SqliteConnection connection, long metricId) =>
-        connection.Scalar<double>("SELECT avg(n) FROM daily WHERE metric_id = $id", ("$id", metricId)) < 4;
+    private static bool HasOneValuePerDay(SqliteConnection connection, string metricKey, string? source) =>
+        connection.Scalar<double>(
+            $"SELECT avg(n) FROM {View(source)} WHERE metric = $key AND ($source IS NULL OR source = $source)",
+            ("$key", metricKey),
+            ("$source", source)) < 4;
 
-    private static Series ReadDaily(SqliteConnection connection, long id, Metric metric, DateTime from, DateTime to)
-    {
-        var value = metric.Aggregation == Aggregation.Sum ? "sum" : "avg";
-        var points = connection.Query(
-            $"SELECT day, {value}, min, max FROM daily WHERE metric_id = $id AND day >= $from AND day < $to ORDER BY day",
-            r => new SeriesPoint(r.GetString(0).ToDay().ToDateTime(TimeOnly.MinValue), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3)),
-            ("$id", id),
-            ("$from", DateOnly.FromDateTime(from).ToText()),
-            ("$to", DateOnly.FromDateTime(to.AddDays(1).AddTicks(-1)).ToText()));
-        return new Series(metric, SecondsPerDay, points);
-    }
+    /// <summary>Beide Sichten haben dieselben Spalten. Eine einzelne Quelle braucht auch die Tage, an denen eine andere gilt.</summary>
+    private static string View(string? source) => source is null ? "v_daily_merged" : "v_daily";
 
-    private static Series ReadBuckets(SqliteConnection connection, long id, Metric metric, DateTime from, DateTime to, int bucket)
+    private static List<DailyValue> ReadDays(SqliteConnection connection, string metricKey, DayRange range, string? source) =>
+        connection.Query(
+            $"""
+            SELECT day, value, min, max, source FROM {View(source)}
+            WHERE metric = $key AND day >= $from AND day < $to AND ($source IS NULL OR source = $source) ORDER BY day
+            """,
+            r => new DailyValue(r.GetString(0).ToDay(), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetString(4)),
+            ("$key", metricKey),
+            ("$from", range.Start.ToText()),
+            ("$to", range.End.ToText()),
+            ("$source", source));
+
+    private static Series ReadBuckets(SqliteConnection connection, Metric metric, DateTime from, DateTime to, int bucket, string? source)
     {
         var (table, sum, count, min, max) = bucket % CondensedSeconds == 0
-            ? ("five_minutes", "sum(sum)", "sum(n)", "min(min)", "max(max)")
-            : ("sample", "sum(value)", "count(*)", "min(value)", "max(value)");
+            ? ("five_minutes", "sum(s.sum)", "sum(s.n)", "min(s.min)", "max(s.max)")
+            : ("sample", "sum(s.value)", "count(*)", "min(s.value)", "max(s.value)");
         var value = metric.Aggregation == Aggregation.Sum ? sum : $"{sum} / {count}";
+        // Jede Breite teilt den Tag ohne Rest, ein Abschnitt hat also immer genau eine Quelle.
+        // CROSS JOIN legt fest, dass SQLite zuerst die Tage liest und nicht alle Werte der Messreihe.
         var points = connection.Query(
             $"""
-            SELECT local_ts / $bucket * $bucket AS start, {value}, {min}, {max}
-            FROM {table} WHERE metric_id = $id AND local_ts >= $from AND local_ts < $to
+            SELECT s.local_ts / $bucket * $bucket AS start, {value}, {min}, {max}, d.source
+            FROM {View(source)} d
+            CROSS JOIN {table} s ON s.metric_id = d.metric_id AND s.local_ts >= max(unixepoch(d.day), $from) AND s.local_ts < min(unixepoch(d.day, '+1 day'), $to)
+            WHERE d.metric = $key AND d.day >= $first AND d.day < $end AND ($source IS NULL OR d.source = $source)
             GROUP BY start ORDER BY start
             """,
-            r => new SeriesPoint(r.GetInt64(0).ToLocalTime(), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3)),
+            r => new SeriesPoint(r.GetInt64(0).ToLocalTime(), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetString(4)),
             ("$bucket", bucket),
-            ("$id", id),
+            ("$key", metric.Key),
+            ("$source", source),
             // Auf ganze Abschnitte erweitern, sonst wäre der erste Balken zu klein.
             ("$from", from.ToSeconds() / bucket * bucket),
-            ("$to", to.ToSeconds()));
+            ("$to", to.ToSeconds()),
+            ("$first", DayRange.Covering(from, to).Start.ToText()),
+            ("$end", DayRange.Covering(from, to).End.ToText()));
         return new Series(metric, bucket, points);
     }
 
-    private static (long Id, Metric Metric)? FindMetric(SqliteConnection connection, string key)
-    {
-        var rows = connection.Query(
-            "SELECT key, label, unit, aggregation, id FROM v_metric WHERE key = $key",
-            r => (r.GetInt64(4), ReadMetric(r)),
-            ("$key", key));
-        return rows.Count == 0 ? null : rows[0];
-    }
+    private static Metric? FindMetric(SqliteConnection connection, string key) =>
+        connection.Query("SELECT key, label, unit, aggregation FROM v_metric WHERE key = $key", ReadMetric, ("$key", key)).SingleOrDefault();
 
     private static Metric ReadMetric(SqliteDataReader reader) =>
         new(reader.GetString(0), reader.GetString(1), reader.GetString(2), Enum.Parse<Aggregation>(reader.GetString(3)));

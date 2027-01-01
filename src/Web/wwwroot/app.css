@@ -159,6 +159,7 @@ fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
 table { border-collapse: collapse; width: 100%; margin-top: 8px; }
 th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
+.text { white-space: pre-line; overflow-wrap: anywhere; min-width: 160px; }
 .inactive { color: var(--muted); }
 
 dialog { background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 10px; max-width: 420px; }

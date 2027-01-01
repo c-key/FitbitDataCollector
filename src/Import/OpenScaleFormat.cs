@@ -3,11 +3,17 @@ using HealthDataCollector.Core.Ports;
 
 namespace HealthDataCollector.Import;
 
-/// <summary>CSV-Export der Waagen-App openScale, Version 2 und 3.</summary>
+/// <summary>
+/// CSV-Export der Waagen-App openScale. Version 2 speichert und exportiert immer kg, cm und Prozent.
+/// Version 3 schreibt jede Messgröße in der gewählten Einheit und nennt diese nicht.
+/// </summary>
 internal sealed class OpenScaleFormat : IHealthFileFormat
 {
     private const string Source = "openScale";
     private const string MuscleMass = "muscle_mass";
+
+    private const double KilogramsPerPound = 0.45359237;
+    private const double KilogramsPerStone = 14 * KilogramsPerPound;
 
     public string? ArchiveEntry => "measurements.csv";
 
@@ -81,7 +87,9 @@ internal sealed class OpenScaleFormat : IHealthFileFormat
     public ImportedFile Read(HealthFileContent content, string? profile, TimeZoneInfo zone)
     {
         var table = CsvTable.Parse(content.Main);
+        var (factor, hints) = ReadWeightUnit(table);
         var points = new List<DataPoint>();
+        var notes = new List<Note>();
         var skipped = 0;
         foreach (var row in table.Rows)
         {
@@ -91,37 +99,68 @@ internal sealed class OpenScaleFormat : IHealthFileFormat
                 continue;
             }
 
-            var values = ReadValues(row);
+            var values = ReadValues(row, factor);
             if (values.Count > 0)
             {
                 points.Add(Values.Point(time, zone, values));
             }
+
+            if ((row["COMMENT"] is { Length: > 0 } upper ? upper : row["comment"]) is { Length: > 0 } comment)
+            {
+                notes.Add(Values.Note(time, zone, "Gewicht", comment));
+            }
         }
 
-        var notes = new List<string> { "openScale nennt keine Einheiten. Angenommen sind kg, cm und %, so wie die App ab Werk eingestellt ist." };
         var ignored = table.Columns
             .Where(c => !Columns.ContainsKey(c) && !Described.Contains(c) && table.Rows.Any(r => Values.Positive(r[c]) is not null))
             .ToList();
         if (ignored.Count > 0)
         {
-            notes.Add($"Nicht übernommen: {string.Join(", ", ignored)}.");
+            hints.Add($"Nicht übernommen: {string.Join(", ", ignored)}.");
         }
 
-        return new ImportedFile(Source, points, skipped, notes);
+        return new ImportedFile(Source, points, skipped, notes, hints);
     }
 
-    private static List<MetricValue> ReadValues(CsvRow row)
+    /// <summary>
+    /// Der BMI steht immer in kg/m². Ist das Gewicht im Verhältnis dazu zu groß oder zu klein für eine Körpergröße
+    /// zwischen 1,40 und 2,10 m, steht es in Pfund oder Stones.
+    /// </summary>
+    private static (double Factor, List<string> Hints) ReadWeightUnit(CsvTable table)
+    {
+        if (!table.Has("DATE"))
+        {
+            return (1, []);
+        }
+
+        const string others = "Für die übrigen Werte gelten die Einheiten ab Werk: Prozent, kg bei Knochen und fettfreier Masse, cm bei Umfängen. Hast du sie in openScale geändert, stelle sie vor dem Export zurück.";
+        var ratios = table.Rows.Select(r => Values.Positive(r["WEIGHT"]) / Values.Positive(r["BMI"])).OfType<double>().Order().ToList();
+        if (ratios.Count == 0)
+        {
+            return (1, [$"openScale nennt keine Einheiten, und ohne BMI lässt sich die des Gewichts nicht erkennen. Es gilt als kg. {others}"]);
+        }
+
+        var (factor, unit) = ratios[ratios.Count / 2] switch
+        {
+            > 4.41 => (KilogramsPerPound, "Pfund (lb)"),
+            < 1 => (KilogramsPerStone, "Stones (st)"),
+            _ => (1, "kg"),
+        };
+        return (factor, [$"openScale nennt keine Einheiten. Das Gewicht steht in {unit}, das zeigt der Vergleich mit dem BMI. {others}"]);
+    }
+
+    private static List<MetricValue> ReadValues(CsvRow row, double weightFactor)
     {
         var values = new List<MetricValue>();
         foreach (var (column, metric) in Columns)
         {
             if (Values.Positive(row[column]) is { } value)
             {
-                values.Add(new MetricValue(metric, value));
+                values.Add(new MetricValue(metric, column == "WEIGHT" ? Convert(value, weightFactor) : value));
             }
         }
 
-        var weight = Values.Positive(row["WEIGHT"]) ?? Values.Positive(row["weight"]);
+        var weight = (Values.Positive(row["WEIGHT"]) ?? Values.Positive(row["weight"])) * weightFactor;
         var percent = Values.Positive(row["MUSCLE"]) ?? Values.Positive(row["muscle"]);
         if (weight * percent is { } product)
         {
@@ -130,6 +169,8 @@ internal sealed class OpenScaleFormat : IHealthFileFormat
 
         return values;
     }
+
+    private static double Convert(double value, double factor) => factor == 1 ? value : Math.Round(value * factor, 2);
 
     private static Metric Average(string key, string label, string unit) => new(key, label, unit, Aggregation.Average);
 }

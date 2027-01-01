@@ -23,6 +23,7 @@ public sealed class LimitOptions
 internal sealed class ChartLimits
 {
     private const string ZoneMetric = "heart_rate";
+    private const string Weight = "weight";
 
     private readonly TimeProvider _time;
 
@@ -69,7 +70,12 @@ internal sealed class ChartLimits
     public Limits For(string metricKey, PersonalSettings settings) =>
         metricKey == BodyMassIndex.Key && ScaleFor(settings) is var scale and not BmiScale.Custom
             ? BodyMassIndex.LimitsFor(scale, CurrentYear - settings.BirthYear)
-            : settings.Limits.GetValueOrDefault(metricKey) ?? Defaults.GetValueOrDefault(metricKey) ?? Limits.None;
+            : settings.Limits.GetValueOrDefault(metricKey) ?? Defaults.GetValueOrDefault(metricKey) ?? ForWeight(metricKey, settings);
+
+    private Limits ForWeight(string metricKey, PersonalSettings settings) =>
+        metricKey == Weight && settings is { WeightFromBmi: true, HeightCm: { } height }
+            ? BodyMassIndex.ToWeight(For(BodyMassIndex.Key, settings), settings.BmiFormula, height)
+            : Limits.None;
 
     /// <summary>Der Puls, ab dem jede Zone beginnt.</summary>
     public IReadOnlyList<double> ZonesFor(string metricKey, PersonalSettings settings) =>

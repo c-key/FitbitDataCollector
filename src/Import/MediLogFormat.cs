@@ -4,20 +4,34 @@ using HealthDataCollector.Core.Ports;
 
 namespace HealthDataCollector.Import;
 
-/// <summary>Sicherung (ZIP) oder CSV-Export der App MediLog. Tagebuch und Dokumente bleiben außen vor.</summary>
+/// <summary>Sicherung (ZIP) oder CSV-Export der App MediLog. Von Tagebuch und Dokumenten kommt der Text mit, Anhänge nicht.</summary>
 internal sealed class MediLogFormat : IHealthFileFormat
 {
     private const string Source = "MediLog";
 
     private const string Profiles = "MediLog-Profiles.csv";
+    private const string Tags = "MediLog-Tags.csv";
     private const string Metadata = "metadata.json";
 
     private const string Weight = "1";
     private const string BloodPressure = "2";
+    private const string Diary = "3";
     private const string Fluid = "4";
     private const string Glucose = "5";
     private const string Temperature = "6";
     private const string Oximetry = "7";
+
+    private static readonly Dictionary<string, string> Topics = new()
+    {
+        [Weight] = "Gewicht",
+        [BloodPressure] = "Blutdruck",
+        [Diary] = "Tagebuch",
+        [Fluid] = "Trinken",
+        [Glucose] = "Blutzucker",
+        [Temperature] = "Temperatur",
+        [Oximetry] = "Sauerstoffsättigung",
+        ["8"] = "Dokument",
+    };
 
     private const double KilogramsPerPound = 0.45359237;
     private const double MillilitersPerOunce = 29.5735;
@@ -27,7 +41,7 @@ internal sealed class MediLogFormat : IHealthFileFormat
 
     public string? ArchiveEntry => "MediLog-Data.csv";
 
-    public IReadOnlyList<string> ArchiveExtras => [Profiles, Metadata];
+    public IReadOnlyList<string> ArchiveExtras => [Profiles, Tags, Metadata];
 
     public SourceCatalog Catalog { get; } = new(Source,
     [
@@ -58,10 +72,11 @@ internal sealed class MediLogFormat : IHealthFileFormat
         var rows = CsvTable.Parse(content.Main).Rows.Where(r => r["is_deleted"] is not ("true" or "1")).ToList();
         rows = ChooseProfile(rows, content, profile);
         var units = ReadUnits(content);
-        var notes = new List<string>();
+        var tags = ReadNames(content, Tags);
+        var hints = new List<string>();
         if (units.Count == 0)
         {
-            notes.Add("Die Datei nennt keine Einheiten. Blutzucker in mmol/l und Temperaturen in °F erkennt der Import an der Höhe der Werte, Gewicht gilt als kg, Trinkmenge als ml.");
+            hints.Add("Die Datei nennt keine Einheiten. Blutzucker in mmol/l und Temperaturen in °F erkennt der Import an der Höhe der Werte, Gewicht gilt als kg, Trinkmenge als ml.");
         }
 
         bool UsesUnit(string type, string unit, bool guess) =>
@@ -76,6 +91,7 @@ internal sealed class MediLogFormat : IHealthFileFormat
             UsesUnit(Temperature, "F", first[Temperature].DefaultIfEmpty().Max() > 60));
 
         var points = new List<DataPoint>();
+        var notes = new List<Note>();
         var skipped = 0;
         foreach (var row in rows)
         {
@@ -90,9 +106,14 @@ internal sealed class MediLogFormat : IHealthFileFormat
             {
                 points.Add(Values.Point(time, zone, values));
             }
+
+            if (ReadText(row, tags) is { Length: > 0 } text)
+            {
+                notes.Add(Values.Note(time, zone, Topics.GetValueOrDefault(row["type"], NoteTopics.General), text));
+            }
         }
 
-        return new ImportedFile(Source, points, skipped, notes);
+        return new ImportedFile(Source, points, skipped, notes, hints);
     }
 
     private static IEnumerable<(string Key, double? Value)> ReadValues(CsvRow row, Factors factors)
@@ -116,6 +137,19 @@ internal sealed class MediLogFormat : IHealthFileFormat
         };
     }
 
+    private static string ReadText(CsvRow row, ILookup<string, string> tags)
+    {
+        // So maskiert MediLog Zeilenumbrüche und Anführungszeichen. Im Tagebuch ist value2 das gewählte Emoji.
+        var comment = row["comment"].Replace("\\n", "\n", StringComparison.Ordinal).Replace("&quot;", "\"", StringComparison.Ordinal).Trim();
+        var emoji = row["type"] == Diary && Values.Number(row["value2"]) is null ? row["value2"] : "";
+        var names = row["tags"].Split(':', StringSplitOptions.RemoveEmptyEntries).Select(id => tags[id].FirstOrDefault()).Where(n => n is { Length: > 0 }).ToList();
+        var labels = names.Count > 0 ? $"[{string.Join(", ", names)}]" : "";
+        return string.Join(' ', new[] { emoji, comment, labels }.Where(t => t.Length > 0));
+    }
+
+    private static ILookup<string, string> ReadNames(HealthFileContent content, string file) =>
+        (content.Others.TryGetValue(file, out var text) ? CsvTable.Parse(text).Rows : []).ToLookup(r => r["uuid"], r => r["name"]);
+
     private static double? Round(double? value) => value is { } number ? Math.Round(number, 2) : null;
 
     private static List<CsvRow> ChooseProfile(List<CsvRow> rows, HealthFileContent content, string? profile)
@@ -131,9 +165,7 @@ internal sealed class MediLogFormat : IHealthFileFormat
             return [.. rows.Where(r => r["profile"] == profile)];
         }
 
-        var names = content.Others.TryGetValue(Profiles, out var profiles)
-            ? CsvTable.Parse(profiles).Rows.ToLookup(r => r["uuid"], r => r["name"])
-            : Enumerable.Empty<CsvRow>().ToLookup(r => "", r => "");
+        var names = ReadNames(content, Profiles);
         throw new ProfileRequiredException(
             [.. used.Select((id, index) => new ImportProfile(id, names[id].FirstOrDefault(name => name.Length > 0) ?? $"Person {index + 1}"))]);
     }

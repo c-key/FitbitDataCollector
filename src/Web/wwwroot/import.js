@@ -3,6 +3,8 @@ import { request } from './api.js';
 const byId = id => document.getElementById(id);
 const day = text => new Date(text).toLocaleDateString('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
 
+const count = (number, one, many) => `${number.toLocaleString('de-DE')} ${number === 1 ? one : many}`;
+
 let path;
 let onImported;
 
@@ -28,11 +30,11 @@ function askForProfile(profiles) {
   byId('import-error').textContent = 'Die Datei enthält mehrere Personen. Wähle eine aus und importiere noch einmal.';
 }
 
-function showResult({ source, values, metrics, firstDay, lastDay, skippedRows, notes }) {
+function showResult({ source, values, metrics, firstDay, lastDay, skippedRows, notes, hints }) {
   const lines = [
-    `${values.toLocaleString('de-DE')} Werte aus ${source} übernommen, ${metrics.length} Messreihen vom ${day(firstDay)} bis ${day(lastDay)}.`,
-    ...(skippedRows > 0 ? [`${skippedRows} Zeilen ohne lesbares Datum ausgelassen.`] : []),
-    ...notes,
+    `Aus ${source} übernommen: ${count(values, 'Wert', 'Werte')} in ${count(metrics.length, 'Messreihe', 'Messreihen')} und ${count(notes, 'Notiz', 'Notizen')}, vom ${day(firstDay)} bis ${day(lastDay)}.`,
+    ...(skippedRows > 0 ? [`${count(skippedRows, 'Eintrag', 'Einträge')} ohne lesbares Datum ausgelassen.`] : []),
+    ...hints,
   ];
   byId('import-result').replaceChildren(...lines.map(text => {
     const line = document.createElement('p');

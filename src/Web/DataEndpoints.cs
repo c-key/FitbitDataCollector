@@ -15,6 +15,7 @@ namespace HealthDataCollector.Web;
 internal static class DataEndpoints
 {
     private const int MaxRecords = 400;
+    private const int MaxNotes = 1000;
     private static readonly DateOnly MaxDay = new(2200, 1, 1);
 
     public static void MapData(this IEndpointRouteBuilder app)
@@ -65,6 +66,9 @@ internal static class DataEndpoints
         api.MapGet("/series", GetSeries);
         api.MapGet("/sleep", GetSleep);
         api.MapGet("/exercises", GetExercises);
+        api.MapGet("/notes", GetNotes);
+        api.MapGet("/cycle", (Account account, TimeProvider time) =>
+            new { Outlook = account.Cycle.Get(DateOnly.FromDateTime(time.GetLocalNow().DateTime)) });
         api.MapGet("/track", (Account account, string name) => account.Queries.GetTrack(name) is { } tcx
             ? Results.File(Encoding.UTF8.GetBytes(tcx), "application/vnd.garmin.tcx+xml", "training.tcx")
             : Results.NotFound());
@@ -136,7 +140,7 @@ internal static class DataEndpoints
         });
     }
 
-    private static IResult GetSeries(Account account, ChartLimits limits, string metric, long from, long to, int? points)
+    private static IResult GetSeries(Account account, ChartLimits limits, string metric, long from, long to, int? points, string? source)
     {
         if (!TryGetRange(from, to, out _))
         {
@@ -144,24 +148,36 @@ internal static class DataEndpoints
         }
 
         var settings = account.Settings.Load();
-        var series = account.Queries.GetSeries(metric, FromSeconds(from), FromSeconds(to), Math.Clamp(points ?? 800, 10, 5000));
-        return series is null
-            ? Results.NotFound()
-            : Results.Ok(new
-            {
-                series.Metric.Key,
-                series.Metric.Label,
-                series.Metric.Unit,
-                Aggregation = series.Metric.Aggregation.ToString(),
-                series.BucketSeconds,
-                Limits = limits.For(metric, settings),
-                Zones = limits.ZonesFor(metric, settings),
-                Time = series.Points.Select(p => ToSeconds(p.LocalTime)),
-                Value = series.Points.Select(p => Math.Round(p.Value, 3)),
-                Min = series.Points.Select(p => Math.Round(p.Min, 3)),
-                Max = series.Points.Select(p => Math.Round(p.Max, 3)),
-            });
+        var series = account.Queries.GetSeries(metric, FromSeconds(from), FromSeconds(to), Math.Clamp(points ?? 800, 10, 5000), source);
+        if (series is null)
+        {
+            return Results.NotFound();
+        }
+
+        var sources = series.Points.Select(p => p.Source).Distinct().ToList();
+        return Results.Ok(new
+        {
+            series.Metric.Key,
+            series.Metric.Label,
+            series.Metric.Unit,
+            Aggregation = series.Metric.Aggregation.ToString(),
+            series.BucketSeconds,
+            Limits = limits.For(metric, settings),
+            Zones = limits.ZonesFor(metric, settings),
+            Time = series.Points.Select(p => ToSeconds(p.LocalTime)),
+            Value = series.Points.Select(p => Math.Round(p.Value, 3)),
+            Min = series.Points.Select(p => Math.Round(p.Min, 3)),
+            Max = series.Points.Select(p => Math.Round(p.Max, 3)),
+            Sources = sources,
+            // Je Punkt die Stelle in Sources. Bei nur einer Quelle wäre das immer 0.
+            SourceIndex = sources.Count > 1 ? series.Points.Select(p => sources.IndexOf(p.Source)) : [],
+        });
     }
+
+    private static IResult GetNotes(Account account, long from, long to) =>
+        !TryGetRange(from, to, out var range)
+            ? InvalidRange()
+            : Results.Ok(account.Queries.GetNotes(range, MaxNotes).Select(n => new { Time = ToSeconds(n.LocalTime), n.Topic, n.Text, n.Source }));
 
     private static IResult GetSleep(Account account, long from, long to) =>
         !TryGetRange(from, to, out var range)
@@ -206,7 +222,7 @@ internal static class DataEndpoints
                     Track = stored.HasTrack ? stored.Name : null,
                 });
 
-    private static IResult Export(Account account, string metric, DateOnly from, DateOnly to)
+    private static IResult Export(Account account, string metric, DateOnly from, DateOnly to, string? source)
     {
         // Der Abgleich mit bekannten Messreihen hält fremde Zeichen aus dem Dateinamen heraus.
         if (account.Queries.GetMetrics().FirstOrDefault(m => m.Metric.Key == metric) is not { } known)
@@ -223,10 +239,10 @@ internal static class DataEndpoints
             async stream =>
             {
                 await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-                await writer.WriteLineAsync($"time,{known.Metric.Key}");
-                foreach (var row in account.Queries.Export(metric, new DayRange(from, to)))
+                await writer.WriteLineAsync($"time,{known.Metric.Key},source");
+                foreach (var row in account.Queries.Export(metric, new DayRange(from, to), source))
                 {
-                    await writer.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"{row.Time:yyyy-MM-ddTHH:mm:sszzz},{row.Value}"));
+                    await writer.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"{row.Time:yyyy-MM-ddTHH:mm:sszzz},{row.Value},{row.Source}"));
                 }
             },
             "text/csv",

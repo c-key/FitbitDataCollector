@@ -45,6 +45,22 @@ class CollectorDatabaseTest {
     }
 
     @Test
+    fun `another source fills the days without values`() {
+        val database = create()
+        database.chooseSecondScale()
+        database.mergeSources()
+        database.weight("2026-07-01T08:00:00", 80)
+        database.secondWeight("2026-07-01T08:05:00", 79)
+        database.weight("2026-07-02T08:00:00", 81)
+
+        database.open().use {
+            assertEquals(listOf(79.0), it.measurements("weight", day).map { m -> m.value })
+            assertEquals(listOf(81.0), it.measurements("weight", day.plusDays(1)).map { m -> m.value })
+            assertTrue(it.measurements("weight", day.plusDays(2)).isEmpty())
+        }
+    }
+
+    @Test
     fun `a metric the collector does not know has no values`() {
         create().open().use { assertTrue(it.measurements("vo2_max", day).isEmpty()) }
     }

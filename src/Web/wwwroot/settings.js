@@ -9,6 +9,7 @@ const ZONE_SHARES = [0.5, 0.6, 0.7, 0.8, 0.9];
 let metrics = new Map();
 let defaults = {};
 let bmiLimits = {};
+let ageScales = [];
 let birthYear = null;
 
 const numberIn = input => (input.value === '' ? null : input.valueAsNumber);
@@ -55,7 +56,7 @@ function describeBmiLimits() {
     return;
   }
 
-  if (scale === 'Age' && numberIn(byId('birth-year')) !== birthYear) {
+  if (ageScales.includes(scale) && numberIn(byId('birth-year')) !== birthYear) {
     byId('bmi-limits').textContent = 'Den Bereich für dein Alter siehst du nach dem Speichern.';
     return;
   }
@@ -67,7 +68,7 @@ function describeBmiLimits() {
     highWarning != null && `Warnung ab ${text(highWarning)}`,
     high != null && `Grenze ab ${text(high)}`,
   ].filter(Boolean);
-  byId('bmi-limits').textContent = parts.length > 0 ? `${parts.join(', ')}.` : 'Diese Skala braucht ein Geburtsjahr und gilt ab 19 Jahren.';
+  byId('bmi-limits').textContent = parts.length > 0 ? `${parts.join(', ')}.` : 'Diese Skala braucht ein Geburtsjahr und nennt für dieses Alter keinen Bereich.';
 }
 
 const limitRowOf = key => [...byId('limits').rows].find(row => row.dataset.key === key);
@@ -76,7 +77,7 @@ const limitRowOf = key => [...byId('limits').rows].find(row => row.dataset.key =
 function update() {
   byId('luteal-days').disabled = byId('ovulation-method').value !== 'FixedDays';
   byId('height').required = byId('bmi-formula').value === 'Trefethen';
-  byId('birth-year').required = byId('bmi-scale').value === 'Age';
+  byId('birth-year').required = ageScales.includes(byId('bmi-scale').value);
   limitRowOf('bmi').hidden = byId('bmi-scale').value !== 'Custom';
   describeBmiLimits();
 }
@@ -91,11 +92,15 @@ async function load() {
   metrics = new Map(data.metrics.map(m => [m.key, m]));
   defaults = data.defaults;
   bmiLimits = data.bmiLimits;
+  ageScales = data.ageScales;
   birthYear = settings.birthYear;
   byId('height').value = settings.heightCm ?? '';
   byId('birth-year').value = settings.birthYear ?? '';
   byId('bmi-formula').value = settings.bmiFormula;
   byId('bmi-scale').value = settings.bmiScale;
+  byId('weight-from-bmi').checked = settings.weightFromBmi;
+  byId('period-method').value = settings.periodMethod;
+  byId('fertile-method').value = settings.fertileMethod;
   byId('ovulation-method').value = settings.ovulationMethod;
   byId('luteal-days').value = settings.lutealDays;
   const keys = new Set([...Object.keys(defaults), 'bmi', ...Object.keys(settings.limits)]);
@@ -150,6 +155,9 @@ async function save(event) {
       birthYear: numberIn(byId('birth-year')),
       bmiFormula: byId('bmi-formula').value,
       bmiScale: byId('bmi-scale').value,
+      weightFromBmi: byId('weight-from-bmi').checked,
+      periodMethod: byId('period-method').value,
+      fertileMethod: byId('fertile-method').value,
       ovulationMethod: byId('ovulation-method').value,
       lutealDays: numberIn(byId('luteal-days')),
       heartRateZones: zoneInputs().map(numberIn).filter(value => value != null),

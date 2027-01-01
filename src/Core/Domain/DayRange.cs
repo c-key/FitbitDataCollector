@@ -3,6 +3,10 @@ namespace HealthDataCollector.Core.Domain;
 /// <summary>Zeitraum in ganzen Ortstagen, <paramref name="End"/> zählt nicht mehr dazu.</summary>
 public readonly record struct DayRange(DateOnly Start, DateOnly End)
 {
+    /// <summary>Alle Tage, die der Zeitraum berührt.</summary>
+    public static DayRange Covering(DateTime from, DateTime to) =>
+        new(DateOnly.FromDateTime(from), DateOnly.FromDateTime(to.AddDays(1).AddTicks(-1)));
+
     public bool IsEmpty => Start >= End;
 
     public bool Contains(DateOnly day) => day >= Start && day < End;

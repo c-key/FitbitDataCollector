@@ -179,6 +179,41 @@ public sealed class HealthDatabase : IDisposable
                d.min, d.max, d.n, d.cadence_seconds, m.source
         FROM daily d JOIN metric m ON m.id = d.metric_id;
         """,
+
+        // Mehrere Quellen ergänzen sich: Je Tag gilt die ranghöchste mit Werten. Addieren oder mitteln wäre falsch,
+        // weil zwei Apps denselben Spaziergang oder dieselbe Messung melden.
+        """
+        DROP VIEW v_daily;
+        CREATE VIEW v_daily AS
+        SELECT m.key AS metric, m.unit, d.day,
+               CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END AS value,
+               d.min, d.max, d.n, d.cadence_seconds, m.source, m.id AS metric_id
+        FROM daily d JOIN metric m ON m.id = d.metric_id;
+
+        -- Rang: die gewünschte Quelle, dann die des Kontos, dann die Importe in der Reihenfolge ihrer Aufnahme. Ebenso in v_metric.
+        CREATE VIEW v_daily_merged AS
+        SELECT metric, unit, day, value, min, max, n, cadence_seconds, source, metric_id
+        FROM (
+            SELECT m.key AS metric, m.unit, d.day,
+                   CASE m.aggregation WHEN 'Sum' THEN d.sum ELSE d.avg END AS value,
+                   d.min, d.max, d.n, d.cadence_seconds, m.source, m.id AS metric_id,
+                   row_number() OVER (PARTITION BY m.key, d.day ORDER BY m.source IS p.source DESC, m.imported, m.id) AS rank
+            FROM daily d
+            JOIN metric m ON m.id = d.metric_id
+            LEFT JOIN preference p ON p.metric_key = m.key)
+        WHERE rank = 1;
+
+        -- Notizen, Symptome und Ereignisse aus importierten Dateien.
+        CREATE TABLE note (
+            id         INTEGER PRIMARY KEY,
+            source     TEXT NOT NULL,
+            local_ts   INTEGER NOT NULL,
+            offset_min INTEGER NOT NULL,
+            topic      TEXT NOT NULL,
+            text       TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX note_time ON note (local_ts);
+        """,
     ];
 
     private readonly string _connectionString;

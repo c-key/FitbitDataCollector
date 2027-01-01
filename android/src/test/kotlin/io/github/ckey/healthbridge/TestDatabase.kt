@@ -40,6 +40,16 @@ class TestDatabase(val file: File, private val isExport: Boolean = true) {
         run("CREATE VIEW v_metric AS SELECT id, key FROM metric WHERE id <> 2")
     }
 
+    /** Wie ab Schema 5: Je Tag gilt die ranghöchste Quelle mit Werten. Hier hat die zweite Waage Vorrang. */
+    fun mergeSources() {
+        run(
+            """
+            CREATE VIEW v_daily_merged AS
+            SELECT m.key AS metric, d.day, max(m.id) AS metric_id FROM daily d JOIN metric m ON m.id = d.metric_id GROUP BY m.key, d.day
+            """,
+        )
+    }
+
     fun secondWeight(time: String, value: Int) = sample(3, time, value)
 
     fun steps(time: String, value: Int) = sample(1, time, value)

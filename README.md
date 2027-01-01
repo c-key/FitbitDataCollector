@@ -4,8 +4,10 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 
 - Mehrere Konten, jedes mit eigener Datenbank und eigenem Zugang
 - Ein Abruf holt nur, was in der Datenbank fehlt
-- Import aus [openScale, MediLog und Periodical](#dateien-importieren), für Gewicht, Blutdruck und Zyklus
+- Import aus [acht Apps](#dateien-importieren) für Gewicht, Blutdruck und Zyklus, mit Notizen und Symptomen
+- Werte aus mehreren Quellen bleiben alle gespeichert und [ergänzen sich im Diagramm](#mehrere-quellen)
 - Warnbereiche, Grenzwerte und Pulszonen im Diagramm, je Konto einstellbar
+- Vorhersage für Periode, fruchtbare Tage und Eisprung mit wählbarer Berechnung
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
 - Seite mit dem Zustand der Datenbank und Hinweisen zur Pflege
@@ -120,16 +122,25 @@ Der Knopf „Import“ liest Exportdateien in das gewählte Konto. Die App erken
 
 | App | Datei | Messreihen |
 |---|---|---|
-| [openScale](https://github.com/oliexdev/openScale) | CSV-Export | Gewicht, BMI, Körperfett, Körperwasser, Muskeln, Umfänge |
+| [openScale](https://github.com/oliexdev/openScale) | CSV-Export aus Version 2 oder 3 | Gewicht, BMI, Körperfett, Körperwasser, Muskeln, Umfänge |
 | [MediLog](https://codeberg.org/toz/MediLog) | CSV-Export oder Sicherung als ZIP, auch mit Passwort | Blutdruck, Blutzucker, Temperatur, SpO2, Gewicht, Trinkmenge |
-| [Periodical](https://github.com/arnowelzel/periodical) | Sicherung | Blutung, Zykluslänge, berechneter Eisprung |
+| [Periodical](https://codeberg.org/askaaron/periodical) | Sicherung | Zyklus, Blutung, berechneter Eisprung |
+| [Drip](https://gitlab.com/bloodyhealth/drip) | CSV-Export | Zyklus, Blutung, Temperatur, Zervixschleim, Muttermund, daraus der Eisprung |
+| [Mensinator](https://github.com/EmmaTellblom/Mensinator) | Export | Zyklus, Blutung, eingetragener und berechneter Eisprung |
+| [Blue Moon](https://gitlab.com/ngrob/bluemoon-android) | Export | Zyklus, Blutung |
+| Clue, Flo | Datenauskunft als JSON | Zyklus, Blutung, eingetragener Eisprung |
 
 - Enthält eine MediLog-Datei mehrere Personen, fragt der Import, welche gemeint ist.
-- Ein erneuter Import ersetzt die Werte dieser App im Zeitraum der Datei. Ältere und neuere bleiben stehen.
-- Notizen, Symptome, Tagebuch und Dokumente liest der Import nicht.
-- openScale nennt im CSV keine Einheiten. Der Import geht von Kilogramm, Zentimetern und Muskeln in Prozent aus.
+- Ein erneuter Import ersetzt die Werte und Notizen dieser App im Zeitraum der Datei. Ältere und neuere bleiben stehen.
+- Notizen, Symptome, Stimmung und Ereignisse stehen unter den Diagrammen. Dokumente und Bilder aus MediLog liest der Import nicht.
+- openScale nennt im CSV keine Einheiten. Version 2 exportiert immer Kilogramm, Zentimeter und Prozent. Bei Version 3 erkennt der Import Pfund und Stones am BMI. Für die übrigen Werte gelten die Einheiten ab Werk.
+- Den Aufbau der Dateien aus Clue und Flo kennt der Collector nur aus dem Quellcode von Mensinator.
 
-**Mehrere Quellen für eine Messreihe:** Kommt das Gewicht von der Uhr und aus openScale, bleiben beide gespeichert. Das Diagramm zeigt zuerst die Quelle des Kontos, am Diagramm wählst du eine andere. Die Wahl gilt auch für CSV-Export und Android-App.
+### Mehrere Quellen
+
+Kommt das Gewicht von der Uhr und aus openScale, bleiben beide gespeichert. Für jeden Tag gilt eine Quelle: die am Diagramm gewählte, sonst die des Kontos, sonst ein Import. Hat sie an einem Tag keinen Wert, springt die nächste ein. Der Collector addiert und mittelt nie über Quellen, sonst zählten dieselben Schritte doppelt.
+
+Am Diagramm kannst du auch eine Quelle allein ansehen. Die Rangfolge gilt auch für CSV-Export und Android-App, das CSV nennt die Quelle je Zeile.
 
 ## Zugänge
 
@@ -163,12 +174,14 @@ Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als
 
 Der Link „Einstellungen“ öffnet eine Seite für das gewählte Konto. Dort stehen Erklärungen zu jeder Auswahl:
 
-- **BMI:** Formel (üblich oder nach Trefethen) und Skala (WHO, WHO für asiatische Bevölkerungen, nach Alter, DGE für Frauen oder Männer, eigene Grenzen)
-- **Eisprung:** Rechenweg. Voreingestellt ist der von Periodical, Zykluslänge minus 14 Tage
+- **Größe:** Damit berechnet der Collector den BMI für Tage mit Gewicht, an denen die Datei keinen enthält
+- **BMI:** Formel (klassisch oder nach Trefethen) und Skala (WHO, WHO für asiatische Herkunft, nach Alter, DGE für Frauen oder Männer, WHO und IOTF für Kinder, eigene Grenzen). Das Gewicht bewertet er nach derselben Skala
+- **Periode und fruchtbare Tage:** drei Berechnungen für die nächste Periode, fünf für die fruchtbaren Tage
+- **Eisprung:** fünf Berechnungen. Voreingestellt ist die der App, aus der die Daten stammen
 - **Pulszonen** mit eigenen Grenzen
 - **Warnbereiche und Grenzwerte** für jede Messreihe
 
-Formeln und Skalen wirken auf Diagramme, Übersicht und CSV-Export. Die Datenbank behält die Werte der App.
+Formeln und Skalen wirken auf Diagramme, Übersicht und CSV-Export. Die Datenbank behält die Werte der App. Zur Verhütung taugt keine der Berechnungen.
 
 ### Warnbereiche und Pulszonen
 
@@ -220,16 +233,18 @@ Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name, Passwo
 
 | In der Datenbank | Inhalt |
 |---|---|
-| `v_daily` | Ein Wert je Messreihe und Tag, mit dem [Takt](docs/takte.md) der Messwerte |
+| `v_daily_merged` | Ein Wert je Messreihe und Tag, aus der ranghöchsten Quelle |
+| `v_daily` | Ein Wert je Messreihe, Tag und Quelle, mit dem [Takt](docs/takte.md) der Messwerte |
 | `v_sample` | Alle Einzelwerte mit Orts- und UTC-Zeit |
 | `record` | Schlaf, Training, EKG usw. als Original-JSON |
 | `track` | GPS-Strecken als TCX |
+| `note` | Notizen, Symptome und Ereignisse aus importierten Dateien |
 
 ```sql
-SELECT day, value FROM v_daily WHERE metric = 'resting_heart_rate' ORDER BY day;
+SELECT day, value, source FROM v_daily_merged WHERE metric = 'resting_heart_rate' ORDER BY day;
 ```
 
-Gibt es eine Messreihe aus mehreren Quellen, grenzt `AND source = 'openScale'` sie ein. BMI und Eisprung stehen hier so, wie die App sie geliefert oder berechnet hat.
+Eine einzelne Quelle zeigt `v_daily` mit `AND source = 'openScale'`. BMI und Eisprung stehen hier so, wie die App sie geliefert oder berechnet hat. Was der Collector selbst berechnet, fehlt in der Datenbank.
 
 Lesen geht auch, während die Anwendung läuft.
 

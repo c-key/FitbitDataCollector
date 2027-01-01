@@ -1,6 +1,6 @@
 # Offene Punkte
 
-Stand: 1. Januar 2027
+Stand: 2. Januar 2027
 
 ## Zu entscheiden
 
@@ -43,9 +43,17 @@ Die Leser folgen dem Quellcode der Apps und sind mit nachgebauten Dateien getest
 
 - Erkennt der Import jede Datei, und stimmen Anzahl und Zeitraum in der Meldung?
 - Öffnet er eine mit Passwort gesicherte ZIP-Datei aus MediLog?
-- openScale: Stimmen Kilogramm, Zentimeter und Muskeln in Prozent? Das CSV nennt keine Einheiten.
+- openScale 3: Erkennt der Import Pfund und Stones, und stimmen die übrigen Einheiten? Das CSV nennt keine.
+- Clue und Flo: Der Aufbau der Dateien ist nur aus dem Quellcode von Mensinator bekannt.
+- Passt die Vorhersage zu dem, was die App selbst anzeigt?
+- BMI-Werte der IOTF für Kinder: Aus der Originalarbeit bestätigt ist nur die Zeile für Jungen von 2 Jahren, der Rest stammt aus openScale.
 
-Bekannte Grenzen: openScale 2 exportiert keinen BMI, und der Collector berechnet ihn nicht aus dem Gewicht. Der Eisprung des laufenden Zyklus fehlt, bis der nächste beginnt.
+Bekannte Grenzen:
+
+- Die Vorhersage braucht einen abgeschlossenen Zyklus und einen Beginn in den letzten 99 Tagen. Nach einer langen Pause setzt sie erst mit dem nächsten vollständigen Zyklus wieder ein.
+- Ogino rechnet mit 14 Tagen nach dem Eisprung, auch wenn du für den Eisprung eine andere Zahl einstellst.
+- Größe und Alter gelten für das ganze Diagramm. Bei Kindern sind ältere Werte deshalb falsch eingeordnet.
+- Ein Konto gehört zu einer Person. Importe verschiedener Personen brauchen verschiedene Konten.
 
 ## Android-App
 

@@ -7,7 +7,11 @@ namespace HealthDataCollector.Import;
 public sealed class HealthFileImporter(IReadOnlyList<IHealthFileFormat> formats)
 {
     /// <summary>Alle mitgelieferten Formate. Eine neue App kommt hier dazu.</summary>
-    public static IReadOnlyList<IHealthFileFormat> BuiltIn { get; } = [new OpenScaleFormat(), new MediLogFormat(), new PeriodicalFormat()];
+    public static IReadOnlyList<IHealthFileFormat> BuiltIn { get; } =
+    [
+        new OpenScaleFormat(), new MediLogFormat(), new PeriodicalFormat(), new DripFormat(),
+        new MensinatorFormat(), new BlueMoonFormat(), new ClueFormat(), new FloFormat(),
+    ];
 
     public IReadOnlyList<SourceCatalog> Catalogs { get; } = [.. formats.Select(f => f.Catalog)];
 

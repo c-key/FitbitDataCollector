@@ -369,12 +369,12 @@ Geprüft gegen die maschinenlesbaren Beschreibungen beider Schnittstellen (Googl
 
 ## Aus importierten Dateien
 
-Gleiche Schlüssel wie oben bedeuten dieselbe Messgröße aus einer weiteren Quelle. Welche das Diagramm zeigt, wählst du dort.
+Gleiche Schlüssel wie oben bedeuten dieselbe Messgröße aus einer weiteren Quelle. Welche im Diagramm Vorrang hat, wählst du dort.
 
 | Schlüssel | Bezeichnung | Einheit | App |
 |---|---|---|---|
 | `weight` | Gewicht | kg | openScale, MediLog |
-| `bmi` | BMI | kg/m² | openScale |
+| `bmi` | BMI | kg/m² | openScale, sonst berechnet aus Gewicht und Größe |
 | `body_fat` | Körperfett | % | openScale, MediLog |
 | `body_water` | Körperwasser | % | openScale |
 | `muscle_mass` | Muskelmasse | kg | openScale |
@@ -399,6 +399,16 @@ Gleiche Schlüssel wie oben bedeuten dieselbe Messgröße aus einer weiteren Que
 | `body_temperature` | Körpertemperatur | °C | MediLog |
 | `spo2` | SpO2 im Verlauf | % | MediLog |
 | `hydration` | Trinkmenge | ml | MediLog |
-| `ovulation_calculated` | Eisprung, berechnet für Zyklustag | Tag | Periodical |
-| `cycle_length_actual` | Zykluslänge | Tage | Periodical |
-| `period_intensity` | Stärke der Blutung | von 4 | Periodical |
+| `cycle_length_actual` | Zykluslänge | Tage | alle Zyklus-Apps |
+| `bleeding_day` | Tage mit Blutung | Anzahl | alle Zyklus-Apps |
+| `bleeding_length` | Dauer der Blutung | Tage | berechnet aus den Tagen mit Blutung |
+| `period_intensity` | Stärke der Blutung | von 4 | Zyklus-Apps, die eine Stärke angeben |
+| `ovulation_calculated` | Eisprung, berechnet für Zyklustag | Tag | Periodical, Drip, Mensinator, sonst berechnet |
+| `ovulation_confirmed` | Eisprung, eingetragen für Zyklustag | Tag | Mensinator, Clue, Flo |
+| `basal_body_temperature` | Temperatur nach dem Aufwachen | °C | Drip |
+| `cervical_mucus` | Zervixschleim | von 4 | Drip |
+| `cervix_opening` | Muttermund, geschlossen bis offen | von 2 | Drip |
+| `cervix_firmness` | Muttermund, hart bis weich | von 1 | Drip |
+| `cervix_position` | Muttermund, tief bis hoch | von 2 | Drip |
+
+Zyklus-Apps sind Periodical, Drip, Mensinator, Blue Moon, Clue und Flo. Zykluslänge und Dauer der Blutung stehen am ersten Tag des Zyklus. Notizen, Symptome, Stimmung und Ereignisse sind Text und keine Messreihen, sie liegen in der Tabelle `note`.

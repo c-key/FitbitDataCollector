@@ -51,21 +51,23 @@ internal static class ImportEndpoints
             await using var content = upload.OpenReadStream();
             var profile = form.TryGetValue("profile", out var chosen) ? chosen.ToString() : null;
             var file = importer.Read(content, form["password"], profile, time.LocalTimeZone);
-            if (file.Points.Count == 0)
+            if (file.Points.Count == 0 && file.Notes.Count == 0)
             {
-                return Refuse($"Die Datei aus {file.Source} enthält keine Messwerte, die sich übernehmen lassen.");
+                return Refuse($"Die Datei aus {file.Source} enthält keine Werte, die sich übernehmen lassen.");
             }
 
-            account.Archive.ReplaceImport(file.Source, file.Points);
+            account.Archive.ReplaceImport(file.Source, file.Points, file.Notes);
+            var days = file.Points.Select(p => p.Day).Concat(file.Notes.Select(n => DateOnly.FromDateTime(n.LocalTime))).ToList();
             return Results.Ok(new
             {
                 file.Source,
                 Values = file.Points.Sum(p => p.Values.Count),
                 Metrics = file.Points.SelectMany(p => p.Values).Select(v => v.MetricKey).Distinct(),
-                FirstDay = file.Points.Min(p => p.Day),
-                LastDay = file.Points.Max(p => p.Day),
+                Notes = file.Notes.Count,
+                FirstDay = days.Min(),
+                LastDay = days.Max(),
                 file.SkippedRows,
-                file.Notes,
+                file.Hints,
             });
         }
         catch (ProfileRequiredException exception)

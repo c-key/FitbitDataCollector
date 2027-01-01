@@ -166,8 +166,7 @@ function renderRange() {
 // --- Messreihen
 
 function selectedMetrics() {
-  const stored = JSON.parse(localStorage.getItem('metrics') ?? 'null');
-  const wanted = Array.isArray(stored) ? stored : DEFAULT_METRICS;
+  const wanted = storedKeys('metrics') ?? DEFAULT_METRICS;
   return state.metrics.filter(m => wanted.includes(m.key));
 }
 
@@ -189,23 +188,48 @@ function renderMetricPicker() {
 
 const describeOrigin = ({ source, firstDay, lastDay }) => `${source}, seit ${day(firstDay)}, zuletzt am ${day(lastDay)}`;
 
-/** Nur bei mehreren Quellen gibt es etwas zu wählen. Ein Diagramm mischt nie Werte zweier Geräte. */
+const storedKeys = name => {
+  const stored = JSON.parse(localStorage.getItem(name) ?? 'null');
+  return Array.isArray(stored) ? stored : null;
+};
+
+const isSideBySide = metric => metric.sources.length > 1 && (storedKeys('sideBySide') ?? []).includes(metric.key);
+
+function setSideBySide(key, enabled) {
+  const others = (storedKeys('sideBySide') ?? []).filter(k => k !== key);
+  localStorage.setItem('sideBySide', JSON.stringify(enabled ? [...others, key] : others));
+}
+
+/**
+ * Nur bei mehreren Quellen gibt es etwas zu wählen. Je Tag gilt die mit Vorrang, die anderen füllen ihre Lücken.
+ * Ohne Quellen hat der Collector die Messreihe selbst berechnet.
+ */
 function sourceChoice(metric) {
   if (!metric) {
     return [];
   }
 
   if (metric.sources.length < 2) {
-    return metric.sources.some(s => s.isImported) ? [element('span', { className: 'badge', textContent: metric.source })] : [];
+    return metric.sources.length === 0 || metric.sources[0].isImported ? [element('span', { className: 'badge', textContent: metric.source })] : [];
   }
 
+  const sideBySide = isSideBySide(metric);
   const select = element('select', {
     ariaLabel: `Quelle für ${metric.label}`,
+    title: 'Je Tag gilt die Quelle mit Vorrang. An Tagen ohne Werte von ihr gilt die nächste.',
     onchange: guarded(async () => {
+      setSideBySide(metric.key, select.value === '');
+      if (select.value === '') {
+        await loadData();
+        return;
+      }
+
       await put(accountPath(`metrics/${encodeURIComponent(metric.key)}/source`), { source: select.value });
       await reload();
     }),
-  }, ...metric.sources.map(s => element('option', { value: s.source, textContent: s.source, selected: s.source === metric.source })));
+  },
+  ...metric.sources.map(s => element('option', { value: s.source, textContent: `Vorrang: ${s.source}`, selected: !sideBySide && s.source === metric.source })),
+  element('option', { value: '', textContent: 'Alle Quellen einzeln', selected: sideBySide }));
   return [select];
 }
 
@@ -226,12 +250,19 @@ async function loadData() {
   const load = ++state.load;
   const { from, to } = state.range;
   renderRange();
-  const metrics = selectedMetrics();
+  const wanted = selectedMetrics().flatMap(metric => (isSideBySide(metric)
+    ? metric.sources.map(({ source }) => ({ metric, source }))
+    : [{ metric }]));
   const points = Math.min(Math.max(Math.round(byId('charts').clientWidth / 2), 200), 1200);
-  const [sleep, exercises, ...series] = await Promise.all([
+  const [cycle, sleep, exercises, notes, ...series] = await Promise.all([
+    request(accountPath('cycle')),
     request(accountPath(`sleep?from=${from}&to=${to}`)),
     request(accountPath(`exercises?from=${from}&to=${to}`)),
-    ...metrics.map(m => request(accountPath(`series?metric=${encodeURIComponent(m.key)}&from=${from}&to=${to}&points=${points}`))),
+    request(accountPath(`notes?from=${from}&to=${to}`)),
+    ...wanted.map(async ({ metric, source }) => ({
+      ...await request(accountPath(`series?metric=${encodeURIComponent(metric.key)}&from=${from}&to=${to}&points=${points}${sourceQuery(source)}`)),
+      source,
+    })),
   ]);
 
   // Eine spätere Auswahl hat diese Antwort überholt.
@@ -243,7 +274,11 @@ async function loadData() {
   byId('sleep-panel').hidden = sleep.length === 0;
   renderSleep(byId('sleep'), sleep);
   renderExercises(exercises);
+  renderNotes(notes);
+  renderCycle(cycle.outlook);
 }
+
+const sourceQuery = source => (source ? `&source=${encodeURIComponent(source)}` : '');
 
 function renderCharts(allSeries) {
   state.charts.forEach(chart => chart.destroy());
@@ -265,12 +300,12 @@ function renderCharts(allSeries) {
     const plot = element('div', { className: 'plot' });
     const card = element('article', { className: 'panel chart' },
       element('div', { className: 'chart-head' },
-        element('h2', { textContent: series.label }),
+        element('h2', { textContent: series.source ? `${series.label}, ${series.source}` : series.label }),
         ...(metric?.beta ? [betaBadge()] : []),
         ...sourceChoice(metric),
         element('span', { className: 'unit', textContent: `${unitText(series)} ${bucketText(series)}` }),
         readout,
-        element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}`), textContent: 'CSV' })),
+        element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}${sourceQuery(series.source)}`), textContent: 'CSV' })),
       plot);
     return { card, plot, readout, series };
   });
@@ -306,6 +341,46 @@ function renderExercises(exercises) {
     element('td', {}, exercise.track
       ? element('a', { href: accountPath(`track?name=${encodeURIComponent(exercise.track)}`), textContent: 'TCX' })
       : ''))));
+}
+
+function renderNotes(notes) {
+  byId('notes-panel').hidden = notes.length === 0;
+  byId('notes').replaceChildren(...notes.map(note => element('tr', {},
+    // Mitternacht heißt: Die App kennt nur den Tag.
+    element('td', { textContent: note.time % DAY === 0 ? date(note.time) : dateTime(note.time) }),
+    element('td', { textContent: note.topic }),
+    element('td', { className: 'text', textContent: note.text }),
+    element('td', { textContent: note.source }))));
+}
+
+const decimal = value => value.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const span = (first, last) => (last ? `${day(first)} bis ${day(last)}` : `ab ${day(first)}`);
+
+/** Die Vorhersage gilt ab heute und hängt nicht vom gewählten Zeitraum ab. */
+function renderCycle(outlook) {
+  byId('cycle-panel').hidden = !outlook;
+  if (!outlook) {
+    return;
+  }
+
+  const { statistics, averageBleeding, averageLutealDays, margin, expected } = outlook;
+  byId('cycle-statistics').textContent = [
+    `${statistics.cycles} ${statistics.cycles === 1 ? 'Zyklus' : 'Zyklen'}, im Mittel ${decimal(statistics.averageLength)} Tage lang`,
+    `kürzester ${statistics.shortest}, längster ${statistics.longest} Tage`,
+    statistics.deviation != null && `Streuung ${decimal(statistics.deviation)} Tage`,
+    averageBleeding != null && `Blutung im Mittel ${decimal(averageBleeding)} Tage`,
+    averageLutealDays != null && `vom Eisprung bis zur nächsten Periode im Mittel ${decimal(averageLutealDays)} Tage`,
+  ].filter(Boolean).join(', ') + '.';
+  byId('cycle-table').hidden = expected.length === 0;
+  byId('cycle-expected').replaceChildren(...expected.map(cycle => element('tr', {}, ...[
+    day(cycle.start),
+    cycle.fertileFrom ? span(cycle.fertileFrom, cycle.fertileUntil) : 'kein Ergebnis',
+    cycle.ovulation ? day(cycle.ovulation) : 'kein Ergebnis',
+    day(cycle.nextPeriod) + (margin ? `, ± ${margin} ${margin === 1 ? 'Tag' : 'Tage'}` : ''),
+  ].map(textContent => element('td', { textContent })))));
+  byId('cycle-hint').textContent = expected.length === 0
+    ? 'Keine Vorhersage: Entweder liegt der letzte bekannte Beginn über 99 Tage zurück, oder der gewählten Formel fehlen eingetragene Eisprünge.'
+    : 'Eine Schätzung aus den bisherigen Zyklen, zur Verhütung nicht geeignet. Die Formeln wählst du in den Einstellungen.';
 }
 
 // --- Konto und Status

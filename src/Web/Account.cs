@@ -47,6 +47,8 @@ internal sealed partial class Account(
 
     public IHealthQueries Queries { get; } = new PersonalizedQueries(new SqliteHealthQueries(database), settings);
 
+    public CycleOutlook Cycle { get; } = new(new SqliteHealthQueries(database), settings);
+
     public IHealthArchive Archive => archive;
 
     public ISettingsStore Settings => settings;

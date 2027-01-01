@@ -48,6 +48,21 @@ public class ImportTests
         Assert.Equal(20.5, Value(point, "body_fat"));
         Assert.Equal(32, Value(point, "muscle_mass"));
         Assert.Equal(24.7, Value(point, "bmi"));
+        Assert.Equal(new Note(point.LocalTime, 120, "Gewicht", "nüchtern, müde"), Assert.Single(file.Notes));
+        Assert.Contains("in kg", Assert.Single(file.Hints), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("176.37", "24.7", 80, "Pfund")]
+    [InlineData("12.6", "24.7", 80.01, "Stones")]
+    [InlineData("80", "", 80, "ohne BMI")]
+    public void OpenScale_3_unit_of_the_weight_follows_from_the_bmi(string weight, string bmi, double kilograms, string hint)
+    {
+        var file = Read($"DATE,TIME,WEIGHT,MUSCLE,BMI\n2026-07-01,07:30:00,{weight},50,{bmi}\n");
+
+        Assert.Equal(kilograms, Value(file, "weight"));
+        Assert.Equal(40, Value(file, "muscle_mass"), 1);
+        Assert.Contains(hint, Assert.Single(file.Hints), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -58,6 +73,8 @@ public class ImportTests
         var point = Assert.Single(file.Points);
         Assert.Equal(60, point.OffsetMinutes);
         Assert.Equal(["body_water", "weight"], point.Values.Select(v => v.MetricKey).Order());
+        Assert.Empty(file.Hints);
+        Assert.Empty(file.Notes);
     }
 
     [Fact]
@@ -78,7 +95,7 @@ public class ImportTests
         Assert.Equal(1, Value(file, "blood_pressure_arrhythmia"));
         Assert.Equal(99.09, Value(file, "blood_glucose"));
         Assert.Equal(37, Value(file, "body_temperature"));
-        Assert.Single(file.Notes);
+        Assert.Single(file.Hints);
     }
 
     [Fact]
@@ -92,7 +109,23 @@ public class ImportTests
         var file = Importer.Read(zip, null, null, Berlin);
 
         Assert.Equal(80, Value(Assert.Single(file.Points), "weight"));
-        Assert.Empty(file.Notes);
+        Assert.Empty(file.Hints);
+    }
+
+    [Fact]
+    public void MediLog_comments_diary_and_tags_become_notes()
+    {
+        var zip = Zip(
+            null,
+            ("MediLog-Data.csv", "timestamp,comment,type,value1,value2,tags,profile\n2026-07-01 08:00:00,nach dem &quot;Lauf&quot;\\nzweite Zeile,2,128,82,t1:t2:weg,a\n2026-07-01 21:00:00,ruhig,3,,😊,,a\n"),
+            ("MediLog-Tags.csv", "uuid,type,name\nt1,2,morgens\nt2,2,links\n"));
+
+        var file = Importer.Read(zip, null, null, Berlin);
+
+        Assert.Equal(
+            [("Blutdruck", "nach dem \"Lauf\"\nzweite Zeile [morgens, links]"), ("Tagebuch", "😊 ruhig")],
+            file.Notes.Select(n => (n.Topic, n.Text)));
+        Assert.Single(file.Points);
     }
 
     [Fact]
@@ -142,6 +175,26 @@ public class ImportTests
     public void Periodical_leaves_out_breaks_and_overlong_cycles(string next, int type) =>
         Assert.DoesNotContain(
             Read(Periodical("", ("20260601", 1, 1), (next, type, 1))).Points.SelectMany(p => p.Values), v => v.MetricKey == CycleKeys.Length);
+
+    [Fact]
+    public void Periodical_symptoms_and_notes_are_kept()
+    {
+        var file = Read("""
+            [{"data":[]},{"symptoms":[{"eventdate":"20260601","symptom":"2"},{"eventdate":"20260601","symptom":"17"},{"eventdate":"20260601","symptom":"22"},{"eventdate":"20260602","symptom":"99"}]},
+             {"notes":[{"eventdate":"20260601","content":" Urlaub "},{"eventdate":"20260602","content":""},{"eventdate":"kaputt","content":"x"}]}]
+            """);
+
+        Assert.Equal(
+            [
+                new(new DateTime(2026, 6, 1), 120, "Symptom", "Krämpfe, Kopfschmerzen oder Migräne"),
+                new(new DateTime(2026, 6, 1), 120, "Stimmung", "Traurig"),
+                new(new DateTime(2026, 6, 2), 120, "Symptom", "Symptom 99"),
+                new(new DateTime(2026, 6, 1), 120, "Notiz", "Urlaub"),
+            ],
+            file.Notes);
+        Assert.Equal(1, file.SkippedRows);
+        Assert.Empty(file.Points);
+    }
 
     [Fact]
     public void Gzip_is_unpacked()

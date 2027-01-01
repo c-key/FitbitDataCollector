@@ -31,13 +31,13 @@ function axisValue(value, unit) {
 
 /** Unterbricht die Linie, wo die Uhr nicht getragen wurde. */
 function insertGaps(series) {
-  const columns = [series.time, series.value, series.min, series.max];
+  const columns = [series.time, series.value, series.min, series.max, series.sourceIndex];
   if (series.bucketSeconds >= DAY || series.aggregation === 'Sum') {
     return columns;
   }
 
   const limit = Math.max(series.bucketSeconds * 3, 900);
-  const result = [[], [], [], []];
+  const result = [[], [], [], [], []];
   series.time.forEach((seconds, index) => {
     if (index > 0 && seconds - series.time[index - 1] > limit) {
       result[0].push(series.time[index - 1] + series.bucketSeconds);
@@ -111,7 +111,7 @@ function includeLimits(min, max, { low, lowWarning, highWarning, high }) {
   return [Math.min(min, ...near), Math.max(max, ...near)];
 }
 
-function describe(series, index, data) {
+function describe(series, index, data, sourceIndex) {
   const value = index == null ? null : data[1][index];
   if (value == null) {
     return '';
@@ -122,7 +122,7 @@ function describe(series, index, data) {
   const spread = series.aggregation === 'Average' && data[2][index] !== data[3][index]
     ? ` (${valueWithUnit(data[2][index], series.unit)} bis ${valueWithUnit(data[3][index], series.unit)})`
     : '';
-  return `${when}: ${valueWithUnit(value, series.unit)}${spread}${hasLimits(series) ? describeLimit(series, value) : ''}`;
+  return `${when}: ${valueWithUnit(value, series.unit)}${spread}${hasLimits(series) ? describeLimit(series, value) : ''}${series.sources.length > 1 ? `, ${series.sources[sourceIndex[index]]}` : ''}`;
 }
 
 /**
@@ -180,7 +180,8 @@ function addTouchZoom(target, getRange, { onPreview, onZoom }) {
  */
 export function createChart(container, readout, series, range, { onZoom, onPreview, onBack }) {
   let visible = range;
-  const data = insertGaps(series);
+  const columns = insertGaps(series);
+  const data = columns.slice(0, 4);
   const isSum = series.aggregation === 'Sum';
   const line = color('--line');
   const grid = { stroke: color('--grid'), width: 1 };
@@ -225,7 +226,7 @@ export function createChart(container, readout, series, range, { onZoom, onPrevi
     bands: isSum ? [] : [{ series: [3, 2], fill: color('--band') }],
     hooks: {
       drawClear: [u => hasLimits(series) && drawLimits(u, series)],
-      setCursor: [u => { readout.textContent = describe(series, u.cursor.left < 0 ? null : u.cursor.idx, data); }],
+      setCursor: [u => { readout.textContent = describe(series, u.cursor.left < 0 ? null : u.cursor.idx, data, columns[4]); }],
       setSelect: [u => {
         const { left, width } = u.select;
         if (width > 4) {

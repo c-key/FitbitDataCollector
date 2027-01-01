@@ -69,7 +69,7 @@ public sealed class SqliteStoreTests : IDisposable
         Assert.NotNull(series);
         Assert.Equal(60, series.BucketSeconds);
         Assert.Equal(60, series.Points.Count);
-        Assert.Equal(new(start, 60.5, 60, 61), series.Points[0]);
+        Assert.Equal(new(start, 60.5, 60, 61, "Google"), series.Points[0]);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class SqliteStoreTests : IDisposable
         var first = _queries.GetSeries("heart_rate", start, start.AddSeconds(bucket * 10), maxPoints: 10)!.Points[0];
 
         var inBucket = values.Where((_, i) => seconds[i] < bucket).ToList();
-        Assert.Equal(new(start, inBucket.Average(), inBucket.Min(), inBucket.Max()), first);
+        Assert.Equal(new(start, inBucket.Average(), inBucket.Min(), inBucket.Max(), "Google"), first);
     }
 
     [Fact]
@@ -135,6 +135,8 @@ public sealed class SqliteStoreTests : IDisposable
         _archive.ReplaceDays(Heart, [At(Heart, 8, 0, 60), At(Heart, 9, 0, 60), At(Heart, 8, 1, 60)]);
         _database.Dispose();
         Execute("""
+            DROP TABLE note;
+            DROP VIEW v_daily_merged;
             DROP VIEW v_daily;
             DROP VIEW v_metric;
             DROP TABLE preference;

@@ -92,6 +92,28 @@
       </div>
     </section>
 
+    <section class="panel" id="cycle-panel" hidden>
+      <h2>Zyklus und Vorhersage</h2>
+      <p id="cycle-statistics"></p>
+      <div class="scroll">
+        <table id="cycle-table">
+          <thead><tr><th>Beginn</th><th>Fruchtbare Tage</th><th>Eisprung</th><th>Nächste Periode</th></tr></thead>
+          <tbody id="cycle-expected"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="cycle-hint"></p>
+    </section>
+
+    <section class="panel" id="notes-panel" hidden>
+      <h2>Notizen und Symptome</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Zeit</th><th>Thema</th><th>Text</th><th>Quelle</th></tr></thead>
+          <tbody id="notes"></tbody>
+        </table>
+      </div>
+    </section>
+
     <details class="panel" id="types-panel">
       <summary>Stand der Datentypen</summary>
       <p id="coverage"></p>
@@ -182,12 +204,14 @@ dotnet user-secrets set "Google:ClientSecret" "&lt;Client-Secret&gt;" --project 
       <ul>
         <li>openScale: Gewicht und Körperwerte, als CSV exportiert</li>
         <li>MediLog: Blutdruck und weitere Werte, als ZIP gesichert oder als CSV exportiert</li>
-        <li>Periodical: Zyklus und berechneter Eisprung, aus der Sicherung der App</li>
+        <li>Periodical, Mensinator und Blue Moon: Zyklus und Symptome, aus der Sicherung der App</li>
+        <li>Drip: Zyklus, Temperatur und Zervixschleim, als CSV exportiert</li>
+        <li>Clue und Flo: Zyklus, aus der JSON-Datei des Datenexports</li>
       </ul>
       <label>Datei <input id="import-file" type="file" required></label>
       <label>Passwort, nur bei verschlüsseltem ZIP <input id="import-password" type="password" maxlength="200" autocomplete="off"></label>
       <label id="import-profile-label" hidden>Person <select id="import-profile"></select></label>
-      <p>Werte aus Google und Garmin bleiben stehen. Ein neuer Import ersetzt nur frühere Werte aus derselben App im selben Zeitraum.</p>
+      <p>Werte aus Google und Garmin bleiben stehen. Ein neuer Import ersetzt nur frühere Werte aus derselben App im selben Zeitraum. Notizen kommen mit und erscheinen unter den Diagrammen.</p>
       <p id="import-error" class="error" role="alert"></p>
       <div id="import-result" role="status"></div>
       <div class="group">

@@ -22,6 +22,9 @@ class CollectorDatabase(file: File) : AutoCloseable {
     /** Messreihen mit ihrer Nummer in der Datenbank. */
     private val metrics: Map<String, Long>
 
+    /** Ab Schema 5 gilt je Tag die ranghöchste Quelle mit Werten, so wie in den Diagrammen des Collectors. */
+    private val mergesSources: Boolean
+
     /** Nur der Export des Collectors enthält Schlaf und Training lesbar, eine kopierte health.db nicht. */
     val hasSessions: Boolean
 
@@ -34,9 +37,10 @@ class CollectorDatabase(file: File) : AutoCloseable {
             opened = BundledSQLiteDriver().open(file.path)
             connection = opened
             // Seit Schema 4 kann eine Messreihe mehrere Quellen haben. Die Sicht nennt nur die gewählte.
-            val hasSources = query("SELECT 1 FROM sqlite_schema WHERE name = 'v_metric'") { true }.isNotEmpty()
+            val hasSources = has("v_metric")
+            mergesSources = has("v_daily_merged")
             metrics = query("SELECT key, id FROM ${if (hasSources) "v_metric" else "metric"}") { it.getText(0) to it.getLong(1) }.toMap()
-            hasSessions = query("SELECT 1 FROM sqlite_schema WHERE name = 'export_info'") { true }.isNotEmpty()
+            hasSessions = has("export_info")
             source = if (hasSessions) query("SELECT source FROM export_info") { it.getText(0) }.firstOrNull() else null
         } catch (e: RuntimeException) {
             opened?.close()
@@ -60,7 +64,16 @@ class CollectorDatabase(file: File) : AutoCloseable {
     }
 
     fun measurements(metric: String, day: LocalDate): List<Measurement> {
-        val id = metrics[metric] ?: return emptyList()
+        val chosen = metrics[metric] ?: return emptyList()
+        val id = if (mergesSources) {
+            query(
+                "SELECT metric_id FROM v_daily_merged WHERE metric = (SELECT key FROM metric WHERE id = ?) AND day = date(?, 'unixepoch')",
+                chosen,
+                day.atStartOfDay().toEpochSecond(ZoneOffset.UTC),
+            ) { it.getLong(0) }.singleOrNull() ?: return emptyList()
+        } else {
+            chosen
+        }
         // local_ts zählt Sekunden in Ortszeit, als läge der Ort in UTC.
         return query(
             "SELECT local_ts, offset_min, value FROM sample WHERE metric_id = ? AND local_ts >= ? AND local_ts < ? ORDER BY local_ts, seq",
@@ -92,6 +105,8 @@ class CollectorDatabase(file: File) : AutoCloseable {
         query("SELECT start_utc, end_utc, kind FROM export_sleep_stage WHERE sleep_id = ?", sleep) {
             SleepStage(it.instant(0), it.instant(1), it.getText(2))
         }
+
+    private fun has(name: String) = query("SELECT 1 FROM sqlite_schema WHERE name = '$name'") { true }.isNotEmpty()
 
     private fun <T> query(sql: String, vararg values: Long, read: (SQLiteStatement) -> T): List<T> {
         val statement = connection.prepare(sql)

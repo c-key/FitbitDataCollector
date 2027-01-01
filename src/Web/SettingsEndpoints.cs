@@ -2,7 +2,7 @@ using HealthDataCollector.Core.Domain;
 
 namespace HealthDataCollector.Web;
 
-/// <summary>Persönliche Einstellungen eines Kontos für BMI, Eisprung, Richtwerte und Pulszonen.</summary>
+/// <summary>Persönliche Einstellungen eines Kontos für BMI, Zyklus, Richtwerte und Pulszonen.</summary>
 internal static class SettingsEndpoints
 {
     public static void MapSettings(this IEndpointRouteBuilder app)
@@ -16,9 +16,10 @@ internal static class SettingsEndpoints
                 Settings = settings with { BmiScale = limits.ScaleFor(settings), HeartRateZones = settings.HeartRateZones ?? limits.Zones },
                 Defaults = limits.Defaults,
                 DefaultZones = limits.Zones,
-                // Die Skala nach Alter hängt vom Geburtsjahr ab, deshalb rechnet die Seite sie nicht selbst aus.
+                // Einige Skalen hängen vom Geburtsjahr ab, deshalb rechnet die Seite sie nicht selbst aus.
                 BmiLimits = Enum.GetValues<BmiScale>().Where(s => s != BmiScale.Custom)
                     .ToDictionary(s => s.ToString(), s => BodyMassIndex.LimitsFor(s, limits.CurrentYear - settings.BirthYear)),
+                AgeScales = Enum.GetValues<BmiScale>().Where(BodyMassIndex.DependsOnAge),
                 Metrics = limits.Metrics.Values.Select(m => new { m.Key, m.Label, m.Unit }),
             };
         });
