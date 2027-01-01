@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      dotnet: { patterns: ['Microsoft.*', 'System.*'] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }

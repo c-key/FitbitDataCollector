@@ -1,0 +1,38 @@
+services:
+  collector:
+    build: .
+    image: fitbit-data-collector
+    restart: unless-stopped
+    ports:
+      # Nur auf dem Rechner selbst erreichbar. Zugriff aus dem Netz: siehe README.
+      - "127.0.0.1:5080:5080"
+    environment:
+      TZ: Europe/Berlin
+      # Eigener Name hinter einem Reverse Proxy: AllowedHosts: fitbit.example.net
+    volumes:
+      - data:/data
+      # Getrennt von den Daten, damit ein Backup von /data das Google-Token nicht lesbar macht.
+      - keys:/keys
+    secrets:
+      - Google__ClientId
+      - Google__ClientSecret
+      - Collector__Password
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
+  keys:
+
+secrets:
+  Google__ClientId:
+    file: ./secrets/google-client-id
+  Google__ClientSecret:
+    file: ./secrets/google-client-secret
+  Collector__Password:
+    file: ./secrets/password
