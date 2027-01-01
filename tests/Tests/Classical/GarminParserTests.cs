@@ -156,6 +156,63 @@ public class GarminParserTests
         Assert.All(sessions, s => Assert.Empty(s.Stages));
     }
 
+    [Fact]
+    public void Sleep_is_placed_at_the_time_of_waking_up() =>
+        Assert.Equal([Midnight.AddHours(7), Midnight.AddHours(14.5)], Parse("sleep", Night("2026-07-15")).Select(p => p.LocalTime));
+
+    [Fact]
+    public void Sleep_while_travelling_keeps_the_local_time()
+    {
+        // New York im Sommer: vier Stunden hinter UTC, sechs hinter dem Rechner.
+        var points = Parse("sleep", """
+            [{"calendarDate":"2026-07-15","sleepTimeSeconds":27000,
+              "sleepStartTimestampGMT":1784084400000,"sleepStartTimestampLocal":1784070000000,
+              "sleepEndTimestampGMT":1784113200000,"sleepEndTimestampLocal":1784098800000,
+              "dailyNapDTOS":[{"napTimeSec":1800,"napStartTimestampGMT":"2026-07-15T18:00:00.0","napEndTimestampGMT":"2026-07-15T18:30:00.0",
+                "napStartTimeOffset":-240,"napEndTimeOffset":-240}]}]
+            """);
+
+        Assert.Equal([(Midnight.AddHours(-1), Midnight.AddHours(7)), (Midnight.AddHours(14), Midnight.AddHours(14.5))], points.Select(p => (p.LocalStart, p.LocalEnd)));
+        Assert.All(points, p => Assert.Equal(-240, p.OffsetMinutes));
+    }
+
+    [Theory]
+    [InlineData("\"elapsedDuration\":3600,\"duration\":1800,", 60)]
+    [InlineData("\"duration\":1800,", 30)]
+    [InlineData("", 0)]
+    public void Training_while_travelling_includes_breaks(string durations, int minutes)
+    {
+        var point = Assert.Single(Parse("exercise", $$"""
+            [{"activityId":1,{{durations}}"distance":5000,"startTimeGMT":"2026-07-15 16:00:00","startTimeLocal":"2026-07-15 12:00:00"}]
+            """));
+
+        Assert.Equal((Midnight.AddHours(12), Midnight.AddHours(12).AddMinutes(minutes), -240), (point.LocalStart, point.LocalEnd, point.OffsetMinutes));
+        Assert.Equal("Training", new GarminRecordReader().ReadExercise(Stored(point))!.Title);
+    }
+
+    [Fact]
+    public void Times_come_as_object_or_as_text_with_milliseconds()
+    {
+        var points = Parse("weight", """
+            {"dailyWeightSummaries":[{"allWeightMetrics":[
+              {"timestampGMT":{"date":"2026-07-15T12:00:00.0"},"date":{"date":"2026-07-15T08:00:00.0"},"weight":80500},
+              {"timestampGMT":"1784120400000","date":"1784106000000","weight":80500},
+              {"timestampGMT":0,"date":0,"weight":80500}]}]}
+            """);
+
+        Assert.Equal([(Midnight.AddHours(8), -240), (Midnight.AddHours(9), -240)], points.Select(p => (p.LocalStart, p.OffsetMinutes)));
+    }
+
+    [Fact]
+    public void Only_single_measurements_keep_the_original()
+    {
+        var weights = Parse("weight", """{"dailyWeightSummaries":[{"allWeightMetrics":[{"timestampGMT":1784095200000,"weight":80500},{"timestampGMT":1784095260000}]}]}""");
+        var readings = Parse("heart-rate-variability", """{"hrvReadings":[{"hrvValue":48,"readingTimeGMT":"2026-07-15T00:00:00.0"}]}""");
+
+        Assert.NotNull(Assert.Single(weights).Json);
+        Assert.Null(Assert.Single(readings).Json);
+    }
+
     [Theory]
     [InlineData("\"Abendrunde\"", "Abendrunde")]
     [InlineData("null", "running")]

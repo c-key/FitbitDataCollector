@@ -94,6 +94,18 @@ public sealed class GarminHealthSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task Endless_pages_are_an_error()
+    {
+        Login("token-1");
+        for (var i = 0; i < 1000; i++)
+        {
+            _http.Json(Activities(50));
+        }
+
+        await Assert.ThrowsAsync<HealthSourceException>(() => FetchAsync("exercise", Day, 1));
+    }
+
+    [Fact]
     public async Task Empty_answer_means_no_data()
     {
         Login("token-1").Json("");
@@ -183,6 +195,39 @@ public sealed class GarminHealthSourceTests : IDisposable
 
         _store.Received(1).Delete();
         Assert.Empty(_http.Requests);
+    }
+
+    [Fact]
+    public async Task A_new_key_ends_the_expired_state()
+    {
+        _http.Json("{}", HttpStatusCode.Unauthorized);
+        await Assert.ThrowsAsync<ReauthorizationRequiredException>(() => FetchAsync("sleep", Day, 1));
+
+        _tokens.Accept("neuer-schluessel", new GarminToken("token-2", Now.AddHours(24)));
+        _http.Json("{}");
+        await FetchAsync("sleep", Day, 1);
+
+        _store.Received(1).Save("neuer-schluessel");
+        Assert.False(_tokens.IsExpired);
+        Assert.Equal("token-2", _http.Requests[^1].BearerToken);
+    }
+
+    [Fact]
+    public async Task The_expired_state_ends_when_the_key_works_again_or_is_deleted()
+    {
+        _http.Json("{}", HttpStatusCode.Unauthorized);
+        await Assert.ThrowsAsync<ReauthorizationRequiredException>(() => FetchAsync("sleep", Day, 1));
+        Login("token-1").Json("{}");
+        await FetchAsync("sleep", Day, 1);
+        Assert.False(_tokens.IsExpired);
+
+        await _tokens.DisconnectAsync(Token);
+        Assert.False(_tokens.IsExpired);
+
+        // Das Token ist mit gelöscht, der nächste Abruf tauscht neu.
+        Login("token-2").Json("{}");
+        await FetchAsync("sleep", Day, 1);
+        Assert.Equal("token-2", _http.Requests[^1].BearerToken);
     }
 
     [Fact]
