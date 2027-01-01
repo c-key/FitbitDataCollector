@@ -36,7 +36,7 @@ Importiere nur die Daten einer Person. Health Connect kennt keine Konten und wü
 
 | Im Collector | In Health Connect |
 |---|---|
-| Schritte, Distanz, Etagen, Höhenmeter, Kalorien, Trinkmenge | Summen je Viertelstunde oder je Tag |
+| Schritte, Distanz, Etagen, Höhenmeter, Kalorien, Trinkmenge | Summen im Takt der Quelle, bei Daten älter als 90 Tage je Viertelstunde |
 | Puls | Mittelwert je Minute |
 | Ruhepuls, HRV, SpO2, Atemfrequenz im Schlaf, VO2max | Einzelwerte |
 | Gewicht, Körperfett, Größe, Körpertemperatur | Einzelwerte |

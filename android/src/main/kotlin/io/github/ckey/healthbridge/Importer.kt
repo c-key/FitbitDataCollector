@@ -38,10 +38,14 @@ class Importer(
         var end = days.end
         while (end > days.first) {
             val start = maxOf(end.minusDays(DAYS_PER_STEP), days.first)
-            for (day in generateSequence(start) { it.plusDays(1) }.takeWhile { it < end }) {
-                for ((key, mapping) in metrics) {
-                    write(mapping.toRecords(database.measurements(key, day), run))
+            val step = generateSequence(start) { it.plusDays(1) }.takeWhile { it < end }.toList()
+            for ((key, mapping) in metrics) {
+                val records = step.flatMap { mapping.toRecords(database.measurements(key, it), run) }
+                if (mapping.changesPace && records.isNotEmpty()) {
+                    patiently { store.delete(mapping.type, startOf(start), startOf(end)) }
                 }
+
+                write(records)
             }
 
             replaceSessions(start, end)
@@ -57,8 +61,8 @@ class Importer(
             return
         }
 
-        val from = start.atStartOfDay(run.zone).toInstant()
-        val until = end.atStartOfDay(run.zone).toInstant()
+        val from = startOf(start)
+        val until = startOf(end)
         if (SleepSessionRecord::class in allowed) {
             patiently { store.delete(SleepSessionRecord::class, from, until) }
             write(database.sleep(from, until).mapNotNull { it.toRecord(run) })
@@ -69,6 +73,8 @@ class Importer(
             write(database.exercises(from, until).mapNotNull { it.toRecord(run) })
         }
     }
+
+    private fun startOf(day: LocalDate): Instant = day.atStartOfDay(run.zone).toInstant()
 
     private suspend fun write(records: List<Record>) {
         for (record in records) {

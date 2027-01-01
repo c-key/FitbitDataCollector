@@ -4,6 +4,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.WeightRecord
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -49,6 +50,26 @@ class ImporterTest {
         import(database, Days(july, july.plusDays(1)), StepsRecord::class)
 
         assertTrue(store.records.single() is StepsRecord)
+        assertEquals(listOf(StepsRecord::class), store.deleted)
+    }
+
+    @Test
+    fun `sums of an earlier import are removed before the new ones arrive`() {
+        val database = TestDatabase(folder.newFile())
+        database.steps("2026-07-01T08:00:00", 5)
+        database.weight("2026-07-01T08:00:00", 80)
+
+        import(database, Days(july, july.plusDays(1)), StepsRecord::class, WeightRecord::class)
+
+        assertEquals(listOf(StepsRecord::class), store.deleted)
+        assertEquals(Instant.parse("2026-06-30T22:00:00Z") to Instant.parse("2026-07-01T22:00:00Z"), store.period)
+        assertEquals(2, store.records.size)
+    }
+
+    @Test
+    fun `sums stay when the file has none for the period`() {
+        import(TestDatabase(folder.newFile()), Days(july, july.plusDays(1)), StepsRecord::class)
+
         assertTrue(store.deleted.isEmpty())
     }
 
@@ -71,7 +92,7 @@ class ImporterTest {
 
         import(database, Days(july, july.plusDays(1)), StepsRecord::class, SleepSessionRecord::class)
 
-        assertTrue(store.deleted.isEmpty())
+        assertEquals(listOf(StepsRecord::class), store.deleted)
         assertEquals(1, store.records.size)
     }
 
@@ -122,6 +143,7 @@ class ImporterTest {
     private class FakeStore : HealthStore {
         val records = mutableListOf<Record>()
         val deleted = mutableListOf<KClass<out Record>>()
+        var period: Pair<Instant, Instant>? = null
         var failures = 0
 
         override suspend fun insert(records: List<Record>) {
@@ -135,6 +157,7 @@ class ImporterTest {
 
         override suspend fun delete(type: KClass<out Record>, from: Instant, until: Instant) {
             deleted += type
+            period = from to until
         }
     }
 }

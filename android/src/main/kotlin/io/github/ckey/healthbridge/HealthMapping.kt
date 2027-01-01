@@ -53,16 +53,31 @@ data class Exercise(val start: Instant, val end: Instant, val offset: ZoneOffset
  */
 class Run(val now: Instant, val zone: ZoneId, private val manufacturer: String?) {
     private val version = now.epochSecond
+    private val firstExactDay = now.atZone(zone).toLocalDate().minusDays(EXACT_DAYS)
+
+    /** Ältere Summen fasst die App zusammen. Health Connect begrenzt die Datenmenge, Minutenwerte mehrerer Jahre bräuchten viele Stunden. */
+    fun isExact(time: OffsetDateTime): Boolean = time.toLocalDate() >= firstExactDay
 
     fun metadata(key: String, start: Instant, deviceType: Int): Metadata = Metadata.unknownRecordingMethod(
         clientRecordId = "$key-${start.epochSecond}",
         clientRecordVersion = version,
         device = Device(type = deviceType, manufacturer = manufacturer),
     )
+
+    private companion object {
+        const val EXACT_DAYS = 90L
+    }
 }
 
-/** Übersetzt die Messwerte eines Tages in Einträge für Health Connect. */
-class MetricMapping(val type: KClass<out Record>, val toRecords: (List<Measurement>, Run) -> List<Record>)
+/**
+ * Übersetzt die Messwerte eines Tages in Einträge für Health Connect.
+ * @param changesPace Der Takt hängt vom Alter ab. Alte Einträge müssen vor dem Schreiben weg, sonst zählt Health Connect doppelt.
+ */
+class MetricMapping(
+    val type: KClass<out Record>,
+    val changesPace: Boolean = false,
+    val toRecords: (List<Measurement>, Run) -> List<Record>,
+)
 
 /** Messreihen des Collectors, für die Health Connect einen passenden Datentyp hat. */
 val METRICS: Map<String, MetricMapping> = mapOf(
@@ -120,7 +135,7 @@ val METRICS: Map<String, MetricMapping> = mapOf(
     "hydration" to interval("hydration", HydrationRecord::class, 0.0..100_000.0, Device.TYPE_UNKNOWN) { start, startOffset, end, endOffset, value, metadata ->
         HydrationRecord(start, startOffset, end, endOffset, volume = Volume.milliliters(value), metadata = metadata)
     },
-    "heart_rate" to MetricMapping(HeartRateRecord::class, ::heartRate),
+    "heart_rate" to MetricMapping(HeartRateRecord::class, toRecords = ::heartRate),
 )
 
 fun Sleep.toRecord(run: Run): SleepSessionRecord? {
@@ -191,7 +206,7 @@ private fun interval(
     valid: ClosedFloatingPointRange<Double>,
     deviceType: Int = Device.TYPE_WATCH,
     create: (Instant, ZoneOffset, Instant, ZoneOffset, Double, Metadata) -> Record,
-) = MetricMapping(type) { day, run ->
+) = MetricMapping(type, changesPace = true) { day, run ->
     val sums = day.groupBy({ it.time }, { it.value }).map { (time, values) -> Measurement(time, values.sum()) }.sortedBy { it.time.toInstant() }
     val single = sums.singleOrNull()
     if (single != null && single.time.toLocalTime() == LocalTime.MIDNIGHT) {
@@ -199,18 +214,24 @@ private fun interval(
         val end = endOfDay(single.time, run.zone)
         listOfNotNull(intervalRecord(key, single, if (end.toInstant() > run.now) run.now.atOffset(end.offset) else end, valid, deviceType, run, create))
     } else {
-        // Health Connect begrenzt die Datenmenge. Minutenwerte mehrerer Jahre bräuchten viele Stunden.
-        sums.groupBy({ it.time.truncatedToQuarter() }, { it.value }).mapNotNull { (start, values) ->
-            val end = start.plusMinutes(QUARTER)
-            intervalRecord(key, Measurement(start, values.sum()), if (end.toInstant() > run.now) run.now.atOffset(end.offset) else end, valid, deviceType, run, create)
+        val (exact, older) = sums.partition { run.isExact(it.time) }
+        val pace = pace(exact)
+        val quarters = older.groupBy({ it.time.truncatedToQuarter() }, { it.value }).map { (start, values) -> Measurement(start, values.sum()) }
+        (quarters.map { it to QUARTER } + exact.map { it to pace }).mapNotNull { (sum, length) ->
+            val end = sum.time.plus(length)
+            intervalRecord(key, sum, if (end.toInstant() > run.now) run.now.atOffset(end.offset) else end, valid, deviceType, run, create)
         }
     }
 }
 
-private const val QUARTER = 15L
+private val QUARTER = Duration.ofMinutes(15)
+
+/** Der Collector kennt nur den Beginn. Der kleinste Abstand des Tages ist der Takt, so überschneidet sich nichts. */
+private fun pace(sums: List<Measurement>): Duration =
+    sums.zipWithNext { a, b -> Duration.between(a.time, b.time) }.filter { it > Duration.ZERO }.plus(QUARTER).min()
 
 private fun OffsetDateTime.truncatedToQuarter(): OffsetDateTime =
-    truncatedTo(ChronoUnit.HOURS).plusMinutes(minute / QUARTER * QUARTER)
+    truncatedTo(ChronoUnit.HOURS).plusMinutes(minute / QUARTER.toMinutes() * QUARTER.toMinutes())
 
 /** Nullwerte fallen weg: In Health Connect hieße 0, dass sich nachweislich niemand bewegt hat. */
 private fun intervalRecord(

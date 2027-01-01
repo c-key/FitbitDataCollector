@@ -18,7 +18,7 @@ class HealthMappingTest {
     private val run = Run(Instant.parse("2026-12-01T12:00:00Z"), ZoneId.of("Europe/Berlin"), "Garmin")
 
     @Test
-    fun `minute values become quarters of an hour and zeros are left out`() {
+    fun `minute values older than 90 days become quarters of an hour and zeros are left out`() {
         val records = steps(
             "2026-07-01T08:00:00+02:00" to 20.0,
             "2026-07-01T08:14:00+02:00" to 30.0,
@@ -33,10 +33,30 @@ class HealthMappingTest {
     }
 
     @Test
-    fun `the current quarter ends now`() {
-        val record = steps("2026-12-01T12:50:00+01:00" to 5.0, "2026-12-01T12:59:00+01:00" to 6.0).single()
+    fun `the last 90 days keep their minutes`() {
+        val records = steps(
+            "2026-09-02T08:00:00+02:00" to 20.0,
+            "2026-09-02T08:01:00+02:00" to 30.0,
+            "2026-09-02T08:14:00+02:00" to 7.0,
+        )
 
-        assertEquals(Instant.parse("2026-12-01T11:45:00Z"), record.startTime)
+        assertEquals(listOf(20L, 30L, 7L), records.map { it.count })
+        assertTrue(records.all { Duration.between(it.startTime, it.endTime) == Duration.ofMinutes(1) })
+    }
+
+    @Test
+    fun `the day before is summed up`() {
+        val record = steps("2026-09-01T08:00:00+02:00" to 20.0, "2026-09-01T08:01:00+02:00" to 30.0).single()
+
+        assertEquals(50L, record.count)
+        assertEquals(Duration.ofMinutes(15), Duration.between(record.startTime, record.endTime))
+    }
+
+    @Test
+    fun `a value of the last minutes ends now`() {
+        val record = steps("2026-12-01T12:50:00+01:00" to 5.0).single()
+
+        assertEquals(Instant.parse("2026-12-01T11:50:00Z"), record.startTime)
         assertEquals(run.now, record.endTime)
     }
 
