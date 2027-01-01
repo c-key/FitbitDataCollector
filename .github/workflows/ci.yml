@@ -73,7 +73,7 @@ jobs:
       - run: bash gradlew assembleDebug testDebugUnitTest lintDebug --console=plain 2>&1 | tee /tmp/gradle.log
       - if: failure()
         run: |
-          grep -E '^e: |FAILED|^> |error:|Error:' /tmp/gradle.log | head -9 | sed 's/^/::error::/'
+          grep -vE '^> Task .*[^D]$|^w: |^$' /tmp/gradle.log | grep -E -A6 '^e: |FAILED|^FAILURE|^\* What|error:|Error:' | head -60 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 } END { print "" }' | sed 's/^/::error::/'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: health-bridge-apk, path: android/build/outputs/apk/debug, retention-days: 30 }
 
