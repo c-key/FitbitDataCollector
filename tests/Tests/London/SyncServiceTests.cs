@@ -116,6 +116,26 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Limit_ends_the_run_and_blocks_further_runs_until_the_pause_is_over()
+    {
+        Grant(Steps, Sleep);
+        var retryAt = _time.GetUtcNow().AddHours(3);
+        Fetch(Steps).ThrowsAsync(new RetryLaterException("HTTP 429", retryAt));
+
+        Assert.Equal(SyncOutcome.RetryLater, await _sync.RunAsync(Token));
+        Assert.Equal(retryAt, _sync.RetryAt);
+        _time.Advance(TimeSpan.FromHours(3) - TimeSpan.FromSeconds(1));
+        Assert.Equal(SyncOutcome.RetryLater, await _sync.RunAsync(Token));
+
+        await _source.Received(1).FetchAsync(Arg.Any<DataType>(), Arg.Any<DayRange>(), Arg.Any<CancellationToken>());
+        _archive.DidNotReceiveWithAnyArgs().SaveOutcome(default!, default, default);
+
+        _source.FetchAsync(Steps, Arg.Any<DayRange>(), Arg.Any<CancellationToken>()).Returns([]);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(SyncOutcome.Completed, await _sync.RunAsync(Token));
+    }
+
+    [Fact]
     public async Task Without_login_nothing_is_fetched()
     {
         Grant();
@@ -166,11 +186,11 @@ public sealed class SyncServiceTests : IDisposable
     {
         _tracks.IsGrantedAsync(Arg.Any<CancellationToken>()).Returns(true);
         _archive.GetExercisesWithoutTrack(Arg.Any<int>()).Returns(["lauf-1", "lauf-2"]);
-        _tracks.FetchTrackAsync("lauf-1", Arg.Any<CancellationToken>()).ThrowsAsync(new HealthSourceException("HTTP 429"));
+        _tracks.FetchTrackAsync("lauf-1", Arg.Any<CancellationToken>()).ThrowsAsync(new HealthSourceException("HTTP 403"));
 
         Assert.Equal(SyncOutcome.Completed, await _sync.RunAsync(Token));
 
-        _archive.Received(1).SaveOutcome("exercise", _time.GetUtcNow(), "GPS-Strecke: HTTP 429");
+        _archive.Received(1).SaveOutcome("exercise", _time.GetUtcNow(), "GPS-Strecke: HTTP 403");
         await _tracks.DidNotReceive().FetchTrackAsync("lauf-2", Arg.Any<CancellationToken>());
     }
 

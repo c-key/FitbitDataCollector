@@ -395,7 +395,12 @@ function describeStatus(status, source) {
     return status.connected ? 'Noch kein Abruf' : 'Nicht verbunden';
   }
 
-  const when = new Date(status.lastRun.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  const minute = text => new Date(text).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  if (status.lastRun.retryAt) {
+    return `${source} begrenzt die Anfragen, Pause bis ${minute(status.lastRun.retryAt)}`;
+  }
+
+  const when = minute(status.lastRun.at);
   const errors = status.types.filter(t => t.granted && t.lastError).length;
   const outcome = OUTCOMES[status.lastRun.outcome] ?? `${source} nicht erreichbar`;
   return `${outcome}, ${when}${errors > 0 ? `, ${errors} Datentypen mit Fehler` : ''}`;

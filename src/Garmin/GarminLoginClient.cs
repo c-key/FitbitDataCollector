@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Http;
 using static HealthDataCollector.Http.JsonValues;
 
 namespace HealthDataCollector.Garmin;
@@ -32,6 +33,8 @@ public sealed class GarminLoginClient(HttpClient http, TimeProvider time)
         {
             throw new ReauthorizationRequiredException("Garmin hat den API-Schlüssel abgelehnt oder er ist abgelaufen.");
         }
+
+        RetryAfter.ThrowIfLimited(response, time);
 
         // Alles andere, auch 403 mit einer HTML-Seite, kommt von Störungen oder dem Schutz vor Überlast und beendet den Lauf.
         response.EnsureSuccessStatusCode();
@@ -66,13 +69,14 @@ public sealed class GarminLoginClient(HttpClient http, TimeProvider time)
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{Host}/usersummary-service/usersummary/daily?calendarDate={date}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
         using var response = await http.SendAsync(request, cancellationToken);
+        RetryAfter.ThrowIfLimited(response, time);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength == 0)
         {
             return null;
         }
 
-        using var json = await Http.HealthApiClient.ReadJsonAsync(response, cancellationToken);
+        using var json = await HealthApiClient.ReadJsonAsync(response, cancellationToken);
         return Number(json.RootElement, "userProfileId")?.ToString("F0", CultureInfo.InvariantCulture);
     }
 

@@ -71,6 +71,31 @@ public sealed class GarminHealthSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task Requests_keep_a_distance()
+    {
+        Login("token-1").Json("{}").Json("{}");
+
+        var fetch = StartFetch("heart-rate", Day, 2);
+        _time.Advance(TimeSpan.FromMilliseconds(299));
+        Assert.Equal(2, _http.Requests.Count);
+
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        await fetch;
+        Assert.Equal(3, _http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Limit_at_the_key_exchange_is_a_pause_and_not_a_wrong_key()
+    {
+        _http.Json("{}", HttpStatusCode.TooManyRequests, r => r.Headers.RetryAfter = new(TimeSpan.FromHours(2)));
+
+        var exception = await Assert.ThrowsAsync<RetryLaterException>(() => FetchAsync("sleep", Day, 1));
+
+        Assert.Equal(Now.AddHours(2), exception.RetryAt);
+        Assert.False(_tokens.IsExpired);
+    }
+
+    [Fact]
     public async Task Curves_are_not_requested_for_days_garmin_does_not_offer()
     {
         Login("token-1").Json("{}");
@@ -280,6 +305,19 @@ public sealed class GarminHealthSourceTests : IDisposable
     private static string Activities(int count) =>
         $"[{string.Join(',', Enumerable.Range(1, count).Select(i => $$"""{"activityId":{{i}},"startTimeGMT":"2026-07-15 10:00:00","duration":60}"""))}]";
 
-    private Task<IReadOnlyList<DataPoint>> FetchAsync(string typeId, DateOnly start, int days) =>
+    /// <summary>Stellt die Uhr vor, solange der Adapter den Abstand zwischen zwei Anfragen abwartet.</summary>
+    private async Task<IReadOnlyList<DataPoint>> FetchAsync(string typeId, DateOnly start, int days)
+    {
+        var fetch = StartFetch(typeId, start, days);
+        while (!fetch.IsCompleted)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(300));
+            await Task.Yield();
+        }
+
+        return await fetch;
+    }
+
+    private Task<IReadOnlyList<DataPoint>> StartFetch(string typeId, DateOnly start, int days) =>
         _source.FetchAsync(_source.DataTypes.Single(t => t.Id == typeId), new DayRange(start, start.AddDays(days)), Token);
 }

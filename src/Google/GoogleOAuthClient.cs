@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HealthDataCollector.Core.Ports;
+using HealthDataCollector.Http;
 using static HealthDataCollector.Http.JsonValues;
 
 namespace HealthDataCollector.Google;
@@ -90,6 +91,7 @@ public sealed class GoogleOAuthClient(HttpClient http, GoogleOptions options, Ti
                 throw new ReauthorizationRequiredException("Google hat die Anmeldung abgelehnt oder sie ist abgelaufen.");
             }
 
+            RetryAfter.ThrowIfLimited(response, time);
             throw new HealthSourceException($"Token-Anfrage: HTTP {(int)response.StatusCode} {error}");
         }
 

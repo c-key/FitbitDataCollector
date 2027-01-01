@@ -55,6 +55,14 @@ Ein Tag wird immer als Ganzes ersetzt. Ein abgebrochener Lauf macht beim letzten
 
 Grenze: Ändert die Quelle Werte, die älter als `LateDataDays` sind, bleibt der alte Wert stehen.
 
+### Limits der Quellen
+
+Antwortet eine Quelle mit 429 oder einem Fehler ab 500, wiederholt `HealthApiClient` die Anfrage bis zu viermal. Nennt die Quelle eine Wartezeit (`Retry-After`), hält er sie ein. Verlangt sie mehr als 2 Minuten oder bleibt es nach fünf Versuchen bei 429, endet der Lauf für alle Datentypen mit `RetryLater`, weil das Limit für das ganze Konto gelten kann. Die Pause dauert so lange wie verlangt, mindestens 15 Minuten. Bis dahin fragt auch ein von Hand gestarteter Abruf nichts an. Danach startet der Lauf von selbst.
+
+Das Ende der Pause steht nur im Arbeitsspeicher. Nach einem Neustart fragt der Collector einmal an und pausiert dann erneut.
+
+Zwischen zwei Datenanfragen an Garmin liegen mindestens 0,3 Sekunden. Für Google gibt es keinen festen Abstand.
+
 ### Fortschritt
 
 `SyncService` plant vor jeder Phase alle Abschnitte. `CurrentStep` nennt Phase, Datentyp, Zeitraum und den Anteil der erledigten Abschnitte. Der Anteil zählt Abschnitte, keine Zeit: Ein Abschnitt Puls dauert länger als einer mit Tageswerten. Die Oberfläche fragt den Stand während eines Abrufs alle 2 Sekunden ab, die Konsole meldet ihn alle 10 Sekunden. Beide nennen keine Messwerte.

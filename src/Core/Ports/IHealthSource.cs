@@ -49,4 +49,11 @@ public class HealthSourceException : Exception
     }
 }
 
+/// <summary>Die Quelle nimmt vorerst keine Anfragen an. Das gilt für das ganze Konto, nicht nur für einen Datentyp.</summary>
+public sealed class RetryLaterException(string message, DateTimeOffset retryAt) : Exception(message)
+{
+    /// <summary>Vorher darf der Collector nichts anfragen.</summary>
+    public DateTimeOffset RetryAt { get; } = retryAt;
+}
+
 public sealed class ReauthorizationRequiredException(string message) : Exception(message);

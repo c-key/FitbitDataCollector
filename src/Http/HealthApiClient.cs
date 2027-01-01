@@ -13,12 +13,20 @@ public interface IAccessTokens
 
 /// <summary>Anfragen an eine Gesundheits-API mit Token, Wiederholung und einheitlichen Fehlern.</summary>
 /// <param name="errorPath">Wo die API in einer Fehlerantwort die Begründung nennt.</param>
-public sealed class HealthApiClient(HttpClient http, IAccessTokens tokens, TimeProvider time, string errorPath)
+/// <param name="minInterval">Mindestabstand zwischen zwei Anfragen.</param>
+public sealed class HealthApiClient(
+    HttpClient http, IAccessTokens tokens, TimeProvider time, string errorPath, TimeSpan minInterval = default)
 {
     private const int MaxAttempts = 5;
+    private static readonly TimeSpan MinRetryDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>Verlangt die API eine längere Pause, endet der Lauf, statt so lange zu warten.</summary>
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(2);
 
+    private long? _lastRequest;
+
     /// <param name="accepted">Fehlercode, den der Aufrufer selbst auswertet.</param>
+    /// <exception cref="RetryLaterException">Die API drosselt das Konto.</exception>
     public async Task<HttpResponseMessage> SendAsync(
         Func<HttpRequestMessage> createRequest, CancellationToken cancellationToken, HttpStatusCode? accepted = null)
     {
@@ -27,6 +35,7 @@ public sealed class HealthApiClient(HttpClient http, IAccessTokens tokens, TimeP
         for (var attempt = 1; ; attempt++)
         {
             var accessToken = await tokens.GetAsync(rejectedToken, cancellationToken);
+            await KeepIntervalAsync(cancellationToken);
             using var request = createRequest();
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -43,13 +52,21 @@ public sealed class HealthApiClient(HttpClient http, IAccessTokens tokens, TimeP
                     continue;
                 }
 
-                var retryable = response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500;
+                var limited = response.StatusCode == HttpStatusCode.TooManyRequests;
+                var retryable = limited || (int)response.StatusCode >= 500;
+                var requested = RetryAfter.Read(response, time);
+                if (retryable && (requested > MaxRetryDelay || (limited && attempt >= MaxAttempts)))
+                {
+                    throw RetryAfter.CreateException(response, time);
+                }
+
                 if (!retryable || attempt >= MaxAttempts)
                 {
                     throw new HealthSourceException(await DescribeErrorAsync(response, cancellationToken));
                 }
 
-                await Task.Delay(RetryDelay(response, attempt), time, cancellationToken);
+                var delay = requested ?? TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                await Task.Delay(delay < MinRetryDelay ? MinRetryDelay : delay, time, cancellationToken);
             }
         }
     }
@@ -68,15 +85,14 @@ public sealed class HealthApiClient(HttpClient http, IAccessTokens tokens, TimeP
         }
     }
 
-    private TimeSpan RetryDelay(HttpResponseMessage response, int attempt)
+    private async Task KeepIntervalAsync(CancellationToken cancellationToken)
     {
-        var requested = response.Headers.RetryAfter switch
+        if (_lastRequest is { } last && minInterval - time.GetElapsedTime(last) is { Ticks: > 0 } remaining)
         {
-            { Delta: { } delta } => delta,
-            { Date: { } date } => date - time.GetUtcNow(),
-            _ => TimeSpan.FromSeconds(Math.Pow(2, attempt)),
-        };
-        return TimeSpan.FromTicks(Math.Clamp(requested.Ticks, TimeSpan.TicksPerSecond, MaxRetryDelay.Ticks));
+            await Task.Delay(remaining, time, cancellationToken);
+        }
+
+        _lastRequest = time.GetTimestamp();
     }
 
     private async Task<string> DescribeErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)

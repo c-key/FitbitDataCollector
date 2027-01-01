@@ -7,7 +7,8 @@ using HealthDataCollector.Sqlite;
 
 namespace HealthDataCollector.Web;
 
-internal sealed record LastRun(DateTimeOffset At, SyncOutcome? Outcome);
+/// <param name="RetryAt">Ende der Pause, wenn die Quelle die Anfragen begrenzt.</param>
+internal sealed record LastRun(DateTimeOffset At, SyncOutcome? Outcome, DateTimeOffset? RetryAt = null);
 
 /// <summary>Ein Konto mit eigener Datenbank, eigener Anmeldung und eigenem Abruf.</summary>
 internal sealed partial class Account(
@@ -120,10 +121,15 @@ internal sealed partial class Account(
         try
         {
             var outcome = await RunWithReportsAsync(stoppingToken);
-            LastRun = new LastRun(time.GetUtcNow(), outcome);
+            DateTimeOffset? retryAt = outcome == SyncOutcome.RetryLater ? sync.RetryAt : null;
+            LastRun = new LastRun(time.GetUtcNow(), outcome, retryAt);
             if (outcome == SyncOutcome.NotAuthorized)
             {
                 LogNotConnected(logger, Id, Kind);
+            }
+            else if (retryAt is { } end)
+            {
+                LogPause(logger, Id, Kind, TimeZoneInfo.ConvertTime(end, time.LocalTimeZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
             }
             else
             {
@@ -183,9 +189,14 @@ internal sealed partial class Account(
         return errors == 0 ? days : $"{days}, {errors} Datentypen mit Fehler";
     }
 
+    /// <summary>Nach einer Pause geht es sofort weiter. Der Abgleich nach spätestens einem Tag fragt die Quelle nicht an.</summary>
+    private TimeSpan TimeUntilNextRun() => LastRun?.RetryAt is { } retryAt
+        ? TimeSpan.FromTicks(Math.Clamp((retryAt - time.GetUtcNow()).Ticks, 0, TimeSpan.TicksPerDay))
+        : interval;
+
     private async Task WaitForNextRunAsync(CancellationToken stoppingToken)
     {
-        using var timeout = new CancellationTokenSource(interval, time);
+        using var timeout = new CancellationTokenSource(TimeUntilNextRun(), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, timeout.Token);
         try
         {
@@ -209,6 +220,9 @@ internal sealed partial class Account(
 
     [LoggerMessage(LogLevel.Information, "Konto {Account}: nicht mit {Source} verbunden. Das geht nur im Browser, in der Oberfläche des Collectors")]
     private static partial void LogNotConnected(ILogger logger, string account, SourceKind source);
+
+    [LoggerMessage(LogLevel.Warning, "Konto {Account}: {Source} begrenzt die Anfragen. Pause bis {RetryAt}, danach geht der Abruf von selbst weiter")]
+    private static partial void LogPause(ILogger logger, string account, SourceKind source, string retryAt);
 
     [LoggerMessage(LogLevel.Error, "Konto {Account}: Abruf abgebrochen")]
     private static partial void LogFailure(ILogger logger, string account, Exception exception);

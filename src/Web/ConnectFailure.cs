@@ -11,7 +11,7 @@ internal static class ConnectFailure
         HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",
         HttpRequestException failure => $"keine Verbindung ({failure.HttpRequestError})",
         OperationCanceledException when !cancellationToken.IsCancellationRequested => "keine Antwort innerhalb der Wartezeit",
-        HealthSourceException or ReauthorizationRequiredException => exception.Message,
+        HealthSourceException or RetryLaterException or ReauthorizationRequiredException => exception.Message,
         _ => null,
     };
 }

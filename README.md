@@ -51,6 +51,8 @@ In der Oberfläche ein Konto mit der Quelle „Garmin Connect“ anlegen, auf �
 
 Garmin erlaubt den Schlüssel nur für die eigene Nutzung in einer Anwendung, die du selbst betreibst. Du darfst ihn niemandem geben, auch nicht in der Familie. Trage im Collector deshalb nur deinen eigenen ein. Andere Personen mit Garmin brauchen einen eigenen Collector.
 
+Garmin darf die Zahl der Anfragen jederzeit ändern, den Zugang drosseln oder sperren. Meldet Garmin ein Limit, pausiert der Collector bis zum genannten Zeitpunkt und macht danach von selbst weiter. „Jetzt abrufen“ ändert daran nichts. Gespeicherte Daten bleiben erhalten.
+
 Scheitert die Anmeldung, nennt die Meldung den Schritt und den Grund, zum Beispiel „Kennung abfragen: HTTP 503“. Dasselbe steht im Konsolenfenster des Collectors, ohne Schlüssel und ohne Gesundheitsdaten.
 
 Ein Konto hat genau eine Quelle. Wer Fitbit und Garmin nutzt, legt zwei Konten an, sonst zählten Schritte doppelt.

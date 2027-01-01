@@ -131,6 +131,43 @@ public class GarminAccountTests
         Assert.Empty(app.Garmin.Requests);
     }
 
+    [Fact]
+    public async Task Limit_is_shown_and_a_manual_run_asks_nothing()
+    {
+        await using var app = CollectorApp.Local(("Collector:HistoryStart", "2026-01-01"));
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+        app.Garmin.Text("a").Json("""{"userProfileId":1}""")
+            .Json("{}", HttpStatusCode.TooManyRequests, r => r.Headers.RetryAfter = new(TimeSpan.FromHours(2)));
+        await SendKeyAsync(browser, id, Key);
+
+        var limited = await WaitForRunAsync(browser, id, run => run.GetProperty("outcome").GetString() == "RetryLater");
+        Assert.InRange(limited.GetProperty("retryAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(118), DateTimeOffset.UtcNow.AddHours(2));
+
+        (await browser.PostAsync($"/api/accounts/{id}/sync", null, Token)).EnsureSuccessStatusCode();
+        var at = limited.GetProperty("at").GetDateTimeOffset();
+        var manual = await WaitForRunAsync(browser, id, run => run.GetProperty("at").GetDateTimeOffset() > at);
+
+        Assert.Equal("RetryLater", manual.GetProperty("outcome").GetString());
+        Assert.Equal(3, app.Garmin.Requests.Count);
+    }
+
+    private static async Task<JsonElement> WaitForRunAsync(HttpClient browser, string id, Func<JsonElement, bool> expected)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            var run = (await browser.GetFromJsonAsync<JsonElement>($"/api/accounts/{id}/status", Token)).GetProperty("lastRun");
+            if (run.ValueKind == JsonValueKind.Object && expected(run))
+            {
+                return run;
+            }
+
+            await Task.Delay(50, Token);
+        }
+
+        throw new TimeoutException("Der erwartete Lauf ist ausgeblieben.");
+    }
+
     private static async Task<string> AddAsync(HttpClient browser, string name, string source = "Garmin")
     {
         var response = await browser.PostAsJsonAsync("/api/accounts", new { name, source }, Token);

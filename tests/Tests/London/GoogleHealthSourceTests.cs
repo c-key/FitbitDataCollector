@@ -162,6 +162,49 @@ public sealed class GoogleHealthSourceTests : IDisposable
         Assert.Equal(2, _http.Requests.Count);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task Long_pause_is_not_shortened(HttpStatusCode status)
+    {
+        _http.Json("{}", status, r => r.Headers.RetryAfter = new RetryConditionHeaderValue(Now.AddHours(5)));
+
+        var exception = await Assert.ThrowsAsync<RetryLaterException>(() => FetchAsync("heart-rate"));
+
+        Assert.Equal(Now.AddHours(5), exception.RetryAt);
+        Assert.Single(_http.Requests);
+    }
+
+    [Fact]
+    public async Task Limit_without_a_duration_means_a_pause_after_the_fifth_attempt()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            _http.Json("{}", HttpStatusCode.TooManyRequests);
+        }
+
+        var fetch = FetchAsync("heart-rate");
+        for (var i = 0; i < 4; i++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        var exception = await Assert.ThrowsAsync<RetryLaterException>(() => fetch);
+        Assert.Equal(_time.GetUtcNow().AddMinutes(15), exception.RetryAt);
+        Assert.Equal(5, _http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Limit_while_renewing_the_token_is_a_pause()
+    {
+        StoreToken("token-1", Now.AddSeconds(30));
+        _http.Json("{}", HttpStatusCode.TooManyRequests);
+
+        await Assert.ThrowsAsync<RetryLaterException>(() => FetchAsync("heart-rate"));
+
+        Assert.False(_tokens.IsExpired);
+    }
+
     [Fact]
     public async Task Rejected_request_is_not_repeated_and_names_the_reason()
     {

@@ -13,6 +13,9 @@ public enum SyncOutcome
     AlreadyRunning,
     NotAuthorized,
     SourceUnreachable,
+
+    /// <summary>Die Quelle hat ein Limit gemeldet, bis <see cref="SyncService.RetryAt"/> fragt kein Lauf an.</summary>
+    RetryLater,
 }
 
 public enum SyncPhase
@@ -48,6 +51,9 @@ public sealed class SyncService(
     /// <summary>Was gerade abgerufen wird, null im Leerlauf.</summary>
     public SyncStep? CurrentStep => _currentStep;
 
+    /// <summary>Ende der Pause, die die Quelle zuletzt verlangt hat.</summary>
+    public DateTimeOffset RetryAt { get; private set; }
+
     public DateOnly HistoryStart => settings.HistoryStart;
 
     public void Dispose() => _running.Dispose();
@@ -67,6 +73,11 @@ public sealed class SyncService(
                 return SyncOutcome.NotAuthorized;
             }
 
+            if (time.GetUtcNow() < RetryAt)
+            {
+                return SyncOutcome.RetryLater;
+            }
+
             var failed = new HashSet<string>();
             await FetchPhaseAsync(SyncPhase.Recent, types, failed, PlanRecent, cancellationToken);
             await FetchPhaseAsync(SyncPhase.History, types, failed, PlanHistory, cancellationToken);
@@ -76,6 +87,11 @@ public sealed class SyncService(
         catch (ReauthorizationRequiredException)
         {
             return SyncOutcome.NotAuthorized;
+        }
+        catch (RetryLaterException exception)
+        {
+            RetryAt = exception.RetryAt;
+            return SyncOutcome.RetryLater;
         }
         catch (HttpRequestException)
         {

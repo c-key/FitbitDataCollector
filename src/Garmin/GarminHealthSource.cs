@@ -13,7 +13,10 @@ public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider toke
 
     private static readonly Dictionary<string, GarminDataType> TypesById = GarminDataTypeCatalog.All.ToDictionary(t => t.Id);
 
-    private readonly HealthApiClient _api = new(http, tokens, time, "message");
+    /// <summary>Garmin nennt keine Grenze. Mit diesem Abstand liefen in einer fremden Messung 300 Anfragen ohne Drosselung durch.</summary>
+    private static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(0.3);
+
+    private readonly HealthApiClient _api = new(http, tokens, time, "message", MinInterval);
 
     public IReadOnlyList<DataType> DataTypes { get; } = [.. GarminDataTypeCatalog.All.Select(t => t.ToDomain())];
 
