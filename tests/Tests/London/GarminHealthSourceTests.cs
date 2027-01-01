@@ -142,7 +142,7 @@ public sealed class GarminHealthSourceTests : IDisposable
 
     [Theory]
     [InlineData("token-ohne-punkte")]
-    [InlineData("a.!.c")]
+    [InlineData("a.b.c")]
     [InlineData("a.YWJj.c")]
     public async Task Token_without_readable_expiry_is_used_for_an_hour(string token)
     {
@@ -152,6 +152,41 @@ public sealed class GarminHealthSourceTests : IDisposable
 
         Assert.Equal(Now.AddHours(1), result.ExpiresAt);
         Assert.DoesNotContain(token, result.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<html>Wartung</html>")]
+    public async Task Answer_without_a_token_is_an_outage(string answer)
+    {
+        _http.Text(answer);
+
+        await Assert.ThrowsAsync<HealthSourceException>(() => FetchAsync("sleep", Day, 1));
+
+        Assert.False(_tokens.IsExpired);
+    }
+
+    [Fact]
+    public async Task User_id_is_searched_on_earlier_days()
+    {
+        _http.Json("").Json("{}").Json("""{"userProfileId":12345678901}""");
+
+        var id = await new GarminLoginClient(_client, _time).GetUserIdAsync(new GarminToken("token-1", Now.AddHours(1)), Token);
+
+        Assert.Equal("12345678901", id);
+        Assert.Equal(3, _http.Requests.Select(r => r.Query).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Missing_user_id_ends_the_search_after_a_week()
+    {
+        for (var i = 0; i < 7; i++)
+        {
+            _http.Json("{}");
+        }
+
+        await Assert.ThrowsAsync<HealthSourceException>(() =>
+            new GarminLoginClient(_client, _time).GetUserIdAsync(new GarminToken("token-1", Now.AddHours(1)), Token));
     }
 
     [Theory]
@@ -237,7 +272,7 @@ public sealed class GarminHealthSourceTests : IDisposable
         Assert.Null(await _source.FetchTrackAsync("1", Token));
     }
 
-    private StubHttp Login(string token) => _http.Json($$"""{"access_token":"{{token}}"}""");
+    private StubHttp Login(string token) => _http.Text($"{token}\n");
 
     private static string Jwt(DateTimeOffset expiresAt) =>
         $"a.{Base64Url.EncodeToString(Encoding.UTF8.GetBytes($$"""{"exp":{{expiresAt.ToUnixTimeSeconds()}}}"""))}.c";

@@ -69,6 +69,7 @@ internal static class DataEndpoints
             ? Results.File(Encoding.UTF8.GetBytes(tcx), "application/vnd.garmin.tcx+xml", "training.tcx")
             : Results.NotFound());
         api.MapGet("/export.csv", Export);
+        api.MapPost("/database", DownloadDatabaseAsync);
     }
 
     /// <summary>Der Verwalter setzt das Passwort jedes Kontos, ein Kontozugang nur das eigene.</summary>
@@ -220,6 +221,26 @@ internal static class DataEndpoints
             },
             "text/csv",
             $"{known.Metric.Key}_{from:yyyy-MM-dd}_{to:yyyy-MM-dd}.csv");
+    }
+
+    /// <summary>Ein Formular statt JSON, damit der Browser die Datei direkt auf die Platte schreibt. Das Passwort steht so auch nicht in der Adresse.</summary>
+    private static async Task<IResult> DownloadDatabaseAsync(Account account, HttpRequest request, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (!request.HasFormContentType)
+        {
+            return Results.BadRequest(new { error = "Formulardaten fehlen." });
+        }
+
+        var password = (await request.ReadFormAsync(cancellationToken))["password"].ToString();
+        if (password.Length > 0 && !AccountAccess.IsAcceptable(password))
+        {
+            return Results.BadRequest(new { error = $"Das Passwort braucht mindestens {AccountAccess.MinPasswordLength} Zeichen." });
+        }
+
+        var name = $"health-{time.GetLocalNow():yyyy-MM-dd}";
+        return password.Length > 0
+            ? Results.Stream(account.Export.Create(password), "application/zip", $"{name}.zip")
+            : Results.Stream(account.Export.Create(password: null), "application/vnd.sqlite3", $"{name}.db");
     }
 
     private static bool TryGetRange(long from, long to, out DayRange range)

@@ -126,8 +126,11 @@ th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var
 .inactive { color: var(--muted); }
 
 dialog { background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 10px; max-width: 420px; }
+#google-dialog { max-width: 640px; }
 dialog label { display: block; margin-block: 8px; }
 dialog::backdrop { background: #0007; }
 .login { min-height: 100vh; grid-template-columns: auto; place-content: center; }
 .login input { width: 100%; }
 .login form { display: grid; gap: 12px; min-width: 300px; }
+
+dialog pre, dialog code { overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }

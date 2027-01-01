@@ -38,6 +38,8 @@ internal sealed partial class Account(
 
     public IRecordReader Records => records;
 
+    public DatabaseExport Export { get; } = new(new SqliteHealthExport(database, records), folder.DirectoryPath, folder.Profile.Source.ToString());
+
     public ISourceConnection Connection => connection;
 
     public string? CurrentStep => sync.CurrentStep;

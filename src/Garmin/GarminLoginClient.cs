@@ -18,6 +18,7 @@ public sealed record GarminToken(string AccessToken, DateTimeOffset ExpiresAt)
 public sealed class GarminLoginClient(HttpClient http, TimeProvider time)
 {
     internal const string Host = "https://personal.connectapi.garmin.com";
+    private const int DaysToSearch = 7;
 
     /// <exception cref="ReauthorizationRequiredException">Garmin kennt den Schlüssel nicht oder er ist abgelaufen.</exception>
     public async Task<GarminToken> ExchangeAsync(string apiKey, CancellationToken cancellationToken)
@@ -34,25 +35,45 @@ public sealed class GarminLoginClient(HttpClient http, TimeProvider time)
 
         // Alles andere, auch 403 mit einer HTML-Seite, kommt von Störungen oder dem Schutz vor Überlast und beendet den Lauf.
         response.EnsureSuccessStatusCode();
-        using var json = await Http.HealthApiClient.ReadJsonAsync(response, cancellationToken);
-        return Text(json.RootElement, "access_token") is { Length: > 0 } token
+
+        // Der Inhalt ist das Token selbst, ohne JSON darum.
+        var token = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
+        return token.Length > 0 && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
             ? new GarminToken(token, ReadExpiry(token) ?? time.GetUtcNow().AddHours(1))
-            : throw new HealthSourceException("Garmin hat kein Token geliefert.");
+            : throw new HealthSourceException("Die Antwort enthält kein Token.");
     }
 
     /// <summary>Kennung der Person, unabhängig vom änderbaren Anzeigenamen.</summary>
     public async Task<string> GetUserIdAsync(GarminToken token, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(token);
-        var today = time.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Host}/usersummary-service/usersummary/daily?calendarDate={today}");
+
+        // Für Tage ohne Daten kann die Antwort leer sein, dann hilft ein früherer Tag.
+        for (var daysAgo = 0; daysAgo < DaysToSearch; daysAgo++)
+        {
+            if (await FindUserIdAsync(token, time.GetLocalNow().AddDays(-daysAgo), cancellationToken) is { } id)
+            {
+                return id;
+            }
+        }
+
+        throw new HealthSourceException($"Garmin nennt in den letzten {DaysToSearch} Tagen keine Kennung.");
+    }
+
+    private async Task<string?> FindUserIdAsync(GarminToken token, DateTimeOffset day, CancellationToken cancellationToken)
+    {
+        var date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Host}/usersummary-service/usersummary/daily?calendarDate={date}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
         using var response = await http.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength == 0)
+        {
+            return null;
+        }
+
         using var json = await Http.HealthApiClient.ReadJsonAsync(response, cancellationToken);
-        return Number(json.RootElement, "userProfileId") is { } id
-            ? id.ToString("F0", CultureInfo.InvariantCulture)
-            : throw new HealthSourceException("Garmin hat keine Kennung geliefert.");
+        return Number(json.RootElement, "userProfileId")?.ToString("F0", CultureInfo.InvariantCulture);
     }
 
     /// <summary>Die Antwort nennt keine Laufzeit, sie steht nur im Token selbst.</summary>

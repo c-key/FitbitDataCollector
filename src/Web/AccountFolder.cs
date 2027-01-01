@@ -32,6 +32,8 @@ internal sealed class AccountFolder
 
     public AccountProfile Profile { get; private set; }
 
+    public string DirectoryPath => _path;
+
     public string DatabasePath => Path.Combine(_path, "health.db");
 
     public string TokenPath => Path.Combine(_path, "google-token.bin");

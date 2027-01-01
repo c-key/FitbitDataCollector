@@ -26,6 +26,9 @@ internal sealed class StubHttp : HttpMessageHandler
         return this;
     }
 
+    /// <summary>So liefert Garmin das Token: als reinen Text.</summary>
+    public StubHttp Text(string text) => Json(text, adjust: r => r.Content.Headers.ContentType = new("text/plain"));
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);

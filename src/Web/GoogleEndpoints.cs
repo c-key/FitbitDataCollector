@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 namespace HealthDataCollector.Web;
 
 /// <summary>Verbindet ein Konto mit Google und trennt es wieder.</summary>
-internal static class GoogleEndpoints
+internal static partial class GoogleEndpoints
 {
     private const string StateCookie = "fdc-oauth";
     private static readonly TimeSpan StateLifetime = TimeSpan.FromMinutes(10);
@@ -65,6 +65,7 @@ internal static class GoogleEndpoints
         GoogleIdentityClient identity,
         AccountRegistry accounts,
         IDataProtectionProvider protection,
+        ILogger<GoogleOAuthClient> logger,
         CancellationToken cancellationToken)
     {
         var cookie = context.Request.Cookies[StateCookie];
@@ -97,8 +98,9 @@ internal static class GoogleEndpoints
 
             account.Connect(userId, () => tokens.Accept(token));
         }
-        catch (Exception exception) when (exception is HealthSourceException or ReauthorizationRequiredException or HttpRequestException)
+        catch (Exception exception) when (ConnectFailure.Describe(exception, cancellationToken) is { } reason)
         {
+            LogConnectFailure(logger, account.Id, reason);
             return Results.Redirect("/?error=token");
         }
 
@@ -127,6 +129,9 @@ internal static class GoogleEndpoints
 
     private static ITimeLimitedDataProtector Protector(IDataProtectionProvider protection) =>
         protection.CreateProtector("oauth-state-v1").ToTimeLimitedDataProtector();
+
+    [LoggerMessage(LogLevel.Warning, "Konto {Account}: Verbinden mit Google gescheitert ({Reason})")]
+    private static partial void LogConnectFailure(ILogger logger, string account, string reason);
 
     private static string RedirectUri(HttpContext context) =>
         $"{context.Request.Scheme}://{context.Request.Host}/auth/callback";

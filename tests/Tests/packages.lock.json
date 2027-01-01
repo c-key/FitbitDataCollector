@@ -532,7 +532,8 @@
           "HealthDataCollector.Core": "[1.0.0, )",
           "HealthDataCollector.Garmin": "[1.0.0, )",
           "HealthDataCollector.Google": "[1.0.0, )",
-          "HealthDataCollector.Sqlite": "[1.0.0, )"
+          "HealthDataCollector.Sqlite": "[1.0.0, )",
+          "SharpZipLib": "[1.4.2, )"
         }
       },
       "healthdatacollector.core": {
@@ -575,6 +576,12 @@
           "SQLitePCLRaw.bundle_e_sqlite3": "2.1.14",
           "SQLitePCLRaw.core": "2.1.14"
         }
+      },
+      "SharpZipLib": {
+        "type": "CentralTransitive",
+        "requested": "[1.4.2, )",
+        "resolved": "1.4.2",
+        "contentHash": "yjj+3zgz8zgXpiiC3ZdF/iyTBbz2fFvMxZFEBPUcwZjIvXOf37Ylm+K58hqMfIBt5JgU/Z2uoUS67JmTLe973A=="
       }
     }
   }

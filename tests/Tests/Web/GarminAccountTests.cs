@@ -108,6 +108,19 @@ public class GarminAccountTests
     }
 
     [Fact]
+    public async Task Failure_names_the_step_and_the_reason_but_no_secret()
+    {
+        await using var app = CollectorApp.Local();
+        using var browser = app.CreateBrowser();
+        var id = await AddAsync(browser, "Anna");
+        app.Garmin.Text("geheimes-token").Json("geheime-antwort", HttpStatusCode.ServiceUnavailable);
+
+        var answer = await (await SendKeyAsync(browser, id, Key)).Content.ReadFromJsonAsync<JsonElement>(Token);
+
+        Assert.Equal("Garmin hat nicht wie erwartet geantwortet. Kennung abfragen: HTTP 503", answer.GetProperty("error").GetString());
+    }
+
+    [Fact]
     public async Task Google_account_takes_no_garmin_key()
     {
         await using var app = CollectorApp.Local();
@@ -127,7 +140,7 @@ public class GarminAccountTests
 
     private static Task<HttpResponseMessage> ConnectAsync(CollectorApp app, HttpClient browser, string id, int person)
     {
-        app.Garmin.Json("""{"access_token":"a"}""").Json($$"""{"userProfileId":{{person}}}""");
+        app.Garmin.Text("a").Json($$"""{"userProfileId":{{person}}}""");
         return SendKeyAsync(browser, id, Key);
     }
 

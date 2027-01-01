@@ -11,6 +11,9 @@
     <ProjectReference Include="../Sqlite/HealthDataCollector.Sqlite.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="SharpZipLib" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="HealthDataCollector.Tests" />
   </ItemGroup>
 </Project>

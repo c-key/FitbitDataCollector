@@ -1,6 +1,9 @@
 /** Ruft die lokale API auf. Ohne gültige Anmeldung geht es zur Anmeldeseite. */
 export async function request(path, options) {
-  const response = await fetch(path, options);
+  const response = await fetch(path, options).catch(error => {
+    // Die Browser melden hier nur „Failed to fetch“ oder Ähnliches.
+    throw error instanceof TypeError ? new Error('Der Collector antwortet nicht. Läuft er noch?', { cause: error }) : error;
+  });
   if (response.status === 401) {
     location.href = '/login.html';
     throw new DOMException('Anmeldung nötig', 'AbortError');

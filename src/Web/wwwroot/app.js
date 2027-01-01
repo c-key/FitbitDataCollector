@@ -374,6 +374,7 @@ function renderAccounts() {
   byId('add-account').hidden = demo || !isAdmin;
   byId('access').hidden = !hasPassword || accounts.length === 0;
   byId('access').textContent = isAdmin ? 'Zugang' : 'Passwort ändern';
+  byId('export').hidden = accounts.length === 0;
   byId('logout').hidden = !hasPassword;
 }
 
@@ -479,6 +480,13 @@ byId('add-account').addEventListener('click', () => {
 });
 byId('account-form').addEventListener('submit', addAccount);
 byId('account-cancel').addEventListener('click', () => byId('account-dialog').close());
+byId('connect').addEventListener('click', event => {
+  if (!state.app.configured) {
+    event.preventDefault();
+    byId('redirect-uri').textContent = `${location.origin}/auth/callback`;
+    byId('google-dialog').showModal();
+  }
+});
 byId('enter-key').addEventListener('click', () => {
   byId('key-form').reset();
   byId('key-error').textContent = '';
@@ -490,6 +498,14 @@ byId('access').addEventListener('click', openAccess);
 byId('access-form').addEventListener('submit', changeAccess(path => post(path, { password: byId('access-password').value })));
 byId('access-remove').addEventListener('click', changeAccess(remove));
 byId('access-cancel').addEventListener('click', () => byId('access-dialog').close());
+byId('export').addEventListener('click', () => {
+  byId('export-form').reset();
+  byId('export-form').action = accountPath('database');
+  byId('export-dialog').showModal();
+});
+// Der Browser schickt das Formular selbst ab. Die Antwort ist ein Download, die Seite bleibt stehen.
+byId('export-form').addEventListener('submit', () => byId('export-dialog').close());
+byId('export-cancel').addEventListener('click', () => byId('export-dialog').close());
 byId('types-panel').addEventListener('toggle', guarded(loadCadences));
 byId('sync').addEventListener('click', guarded(async () => {
   await post(accountPath('sync'));

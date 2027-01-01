@@ -16,6 +16,7 @@
     <label>Konto <select id="account"></select></label>
     <button id="add-account" type="button">Konto hinzufügen</button>
     <button id="access" type="button" hidden>Passwort</button>
+    <button id="export" type="button" hidden>Export</button>
     <span class="spacer"></span>
     <span id="status" role="status"></span>
     <button id="sync" type="button">Jetzt abrufen</button>
@@ -115,12 +116,50 @@
   <dialog id="key-dialog">
     <form method="dialog" id="key-form">
       <h2>Mit Garmin verbinden</h2>
-      <p>Lege unter <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">connect.garmin.com</a> einen persönlichen API-Schlüssel an. Garmin zeigt ihn nur einmal. Nach Ablauf trägst du hier einen neuen ein.</p>
+      <ol>
+        <li>Melde dich bei <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect</a> an. Der Link führt direkt zur richtigen Seite.</li>
+        <li>Von Hand findest du sie unter „Settings“, dann „Personal API Key“.</li>
+        <li>Lege einen Schlüssel an und kopiere ihn hierher. Garmin zeigt ihn nur einmal.</li>
+      </ol>
+      <p>Trage nur deinen eigenen Schlüssel ein. Garmin verbietet, ihn an andere weiterzugeben. Nach Ablauf trägst du hier einen neuen ein.</p>
       <label>API-Schlüssel <input id="key" type="password" maxlength="4000" required autocomplete="off"></label>
       <p id="key-error" class="error" role="alert"></p>
       <div class="group">
         <button type="submit" class="primary">Verbinden</button>
         <button type="button" id="key-cancel">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="google-dialog">
+    <form method="dialog">
+      <h2>Google zuerst einrichten</h2>
+      <p>Google verlangt dafür einmalig ein eigenes Cloud-Projekt. Der Collector kennt noch keine Client-ID und kein Client-Secret.</p>
+      <ol>
+        <li>Lege in der <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> ein Projekt an und aktiviere die „Google Health API“. Google beschreibt das in einer <a href="https://developers.google.com/health/setup" target="_blank" rel="noopener noreferrer">Anleitung</a>.</li>
+        <li>Wähle unter „Audience“ den Typ „External“ und trage dein Google-Konto als Testnutzer ein.</li>
+        <li>Füge unter „Data Access“ die lesenden Scopes der Health API hinzu.</li>
+        <li>Lege einen OAuth-Client vom Typ „Web application“ an, mit dieser Redirect-URI: <code id="redirect-uri"></code></li>
+        <li>Hinterlege beide Werte im Projektordner und starte den Collector neu:
+          <pre>dotnet user-secrets set "Google:ClientId" "&lt;Client-ID&gt;" --project src/Web
+dotnet user-secrets set "Google:ClientSecret" "&lt;Client-Secret&gt;" --project src/Web</pre>
+        </li>
+      </ol>
+      <div class="group">
+        <button type="submit" class="primary">Schließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="export-dialog">
+    <form method="post" id="export-form">
+      <h2>Datenbank exportieren</h2>
+      <p>Du bekommst alle Daten dieses Kontos in einer Datei, für die Android-App „Health Bridge“ oder als Sicherung. Bei mehreren Jahren kann es eine Minute dauern, bis der Download beginnt.</p>
+      <label>Passwort (empfohlen) <input id="export-password" name="password" type="password" minlength="12" maxlength="200" autocomplete="new-password"></label>
+      <p>Mit Passwort entsteht ein verschlüsseltes ZIP, ohne Passwort eine lesbare SQLite-Datei.</p>
+      <div class="group">
+        <button type="submit" class="primary">Herunterladen</button>
+        <button type="button" id="export-cancel">Abbrechen</button>
       </div>
     </form>
   </dialog>
