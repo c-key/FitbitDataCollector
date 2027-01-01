@@ -1,0 +1,394 @@
+import { post, request } from './api.js';
+import { createChart } from './charts.js';
+import { renderSleep } from './sleep.js';
+import { DAY, date, dateTime, duration, endOfToday, isoDate, number, startOfDay } from './time.js';
+
+const byId = id => document.getElementById(id);
+const DEFAULT_METRICS = ['steps', 'heart_rate', 'resting_heart_rate', 'sleep_asleep', 'hrv_daily', 'weight'];
+const MIN_SPAN = 300;
+const MAX_SPAN = 20 * 365 * DAY;
+
+const ERRORS = {
+  config: 'Google ist nicht eingerichtet. Trage Google:ClientId und Google:ClientSecret ein, siehe README.',
+  state: 'Die Anmeldung war abgelaufen oder ungültig. Bitte noch einmal verbinden.',
+  denied: 'Google hat die Freigabe nicht erteilt.',
+  token: 'Google hat die Anmeldung nicht bestätigt. Bitte noch einmal versuchen und die Berechtigungen zulassen.',
+  mismatch: 'Das ist ein anderes Google-Konto als bisher. Lege dafür ein eigenes Konto an, sonst vermischen sich die Daten.',
+  duplicate: 'Dieses Google-Konto ist schon mit einem anderen Konto verbunden.',
+};
+
+const OUTCOMES = {
+  Completed: 'Abruf fertig',
+  AlreadyRunning: 'Abruf läuft schon',
+  NotAuthorized: 'Nicht verbunden',
+  SourceUnreachable: 'Google nicht erreichbar',
+  Failed: 'Abruf abgebrochen, siehe Protokoll',
+};
+
+const state = {
+  app: null,
+  account: null,
+  metrics: [],
+  range: { from: endOfToday() - 7 * DAY, to: endOfToday() },
+  history: [],
+  charts: [],
+  lastRun: null,
+  load: 0,
+};
+
+const accountPath = path => `/api/accounts/${encodeURIComponent(state.account)}/${path}`;
+
+function element(name, properties, ...children) {
+  const created = Object.assign(document.createElement(name), properties);
+  created.append(...children);
+  return created;
+}
+
+/** Zeigt Fehler aus Ereignissen an, statt sie in der Konsole zu verstecken. */
+const guarded = action => async (...args) => {
+  try {
+    await action(...args);
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      showMessage(`Das hat nicht geklappt: ${error.message}`);
+    }
+  }
+};
+
+function showMessage(text) {
+  byId('message').textContent = text ?? '';
+  byId('message').hidden = !text;
+}
+
+// --- Zeitraum
+
+function setRange(from, to, remember = true) {
+  const span = Math.min(Math.max(to - from, MIN_SPAN), MAX_SPAN);
+  const start = Math.max(Math.round((from + to - span) / 2), 0);
+  if (remember) {
+    state.history.push(state.range);
+  }
+
+  state.range = { from: start, to: start + Math.round(span) };
+  return loadData();
+}
+
+function showPreset(days) {
+  state.history = [];
+  const end = endOfToday();
+  return setRange(end - days * DAY, end, false);
+}
+
+const shift = direction => setRange(
+  state.range.from + direction * (state.range.to - state.range.from),
+  state.range.to + direction * (state.range.to - state.range.from),
+  false);
+
+function zoom(factor) {
+  const middle = (state.range.from + state.range.to) / 2;
+  const half = (state.range.to - state.range.from) * factor / 2;
+  return setRange(middle - half, middle + half);
+}
+
+function zoomBack() {
+  const previous = state.history.pop();
+  return previous ? setRange(previous.from, previous.to, false) : zoom(2);
+}
+
+function renderRange() {
+  const { from, to } = state.range;
+  const wholeDays = from % DAY === 0 && to % DAY === 0;
+  const last = wholeDays ? to - DAY : to;
+  const show = wholeDays ? date : dateTime;
+  byId('range').textContent = from === last ? show(from) : `${show(from)} bis ${show(last)}`;
+  byId('undo').disabled = state.history.length === 0;
+  for (const button of byId('presets').children) {
+    button.setAttribute('aria-pressed', String(to === endOfToday() && to - from === button.dataset.days * DAY));
+  }
+}
+
+// --- Messreihen
+
+function selectedMetrics() {
+  const stored = JSON.parse(localStorage.getItem('metrics') ?? 'null');
+  const wanted = Array.isArray(stored) ? stored : DEFAULT_METRICS;
+  return state.metrics.filter(m => wanted.includes(m.key));
+}
+
+function renderMetricPicker() {
+  const selected = new Set(selectedMetrics().map(m => m.key));
+  const groups = Map.groupBy(state.metrics, m => m.group);
+  byId('metrics').replaceChildren(...[...groups].map(([group, metrics]) => element('fieldset', {},
+    element('legend', { textContent: group }),
+    ...metrics.map(metric => element('label', {},
+      element('input', {
+        type: 'checkbox',
+        value: metric.key,
+        checked: selected.has(metric.key),
+        onchange: guarded(saveSelection),
+      }),
+      ` ${metric.label} `,
+      element('small', { textContent: `zuletzt ${number(metric.lastDayValue)} ${metric.unit}` }))))));
+}
+
+function saveSelection() {
+  const keys = [...byId('metrics').querySelectorAll('input:checked')].map(input => input.value);
+  localStorage.setItem('metrics', JSON.stringify(keys));
+  return loadData();
+}
+
+// --- Daten
+
+async function loadData() {
+  const load = ++state.load;
+  const { from, to } = state.range;
+  renderRange();
+  const metrics = selectedMetrics();
+  const points = Math.min(Math.max(Math.round(byId('charts').clientWidth / 2), 200), 1200);
+  const [sleep, exercises, ...series] = await Promise.all([
+    request(accountPath(`sleep?from=${from}&to=${to}`)),
+    request(accountPath(`exercises?from=${from}&to=${to}`)),
+    ...metrics.map(m => request(accountPath(`series?metric=${encodeURIComponent(m.key)}&from=${from}&to=${to}&points=${points}`))),
+  ]);
+
+  // Eine spätere Auswahl hat diese Antwort überholt.
+  if (load !== state.load) {
+    return;
+  }
+
+  renderCharts(series);
+  byId('sleep-panel').hidden = sleep.length === 0;
+  renderSleep(byId('sleep'), sleep);
+  renderExercises(exercises);
+}
+
+function renderCharts(allSeries) {
+  state.charts.forEach(chart => chart.destroy());
+  state.charts = [];
+  const container = byId('charts');
+  if (allSeries.length === 0) {
+    container.replaceChildren(element('p', {
+      className: 'panel',
+      textContent: state.metrics.length === 0 ? 'Für dieses Konto gibt es noch keine Daten.' : 'Keine Messreihe ausgewählt.',
+    }));
+    return;
+  }
+
+  const { from, to } = state.range;
+  const days = `from=${isoDate(from)}&to=${isoDate(startOfDay(to - 1) + DAY)}`;
+  const cards = allSeries.map(series => {
+    const readout = element('span', { className: 'readout' });
+    const plot = element('div', { className: 'plot' });
+    const card = element('article', { className: 'panel chart' },
+      element('div', { className: 'chart-head' },
+        element('h2', { textContent: series.label }),
+        element('span', { className: 'unit', textContent: `${series.unit} ${bucketText(series)}` }),
+        readout,
+        element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}`), textContent: 'CSV' })),
+      plot);
+    return { card, plot, readout, series };
+  });
+  container.replaceChildren(...cards.map(c => c.card));
+  state.charts = cards.filter(c => c.series.time.length > 0).map(c => createChart(c.plot, c.readout, c.series, state.range, {
+    onZoom: guarded(setRange),
+    onBack: guarded(zoomBack),
+  }));
+  cards.filter(c => c.series.time.length === 0).forEach(c => c.plot.append(
+    element('p', { className: 'hint', textContent: 'Keine Daten in diesem Zeitraum.' })));
+}
+
+function bucketText({ bucketSeconds, aggregation }) {
+  const width = bucketSeconds >= DAY ? 'Tag'
+    : bucketSeconds >= 3600 ? `${bucketSeconds / 3600} h`
+      : bucketSeconds >= 60 ? `${bucketSeconds / 60} min` : `${bucketSeconds} s`;
+  return `${aggregation === 'Sum' ? 'Summe' : 'Mittel'} je ${width}`;
+}
+
+function renderExercises(exercises) {
+  const cell = (text, className = 'number') => element('td', { className, textContent: text ?? '' });
+  byId('exercise-panel').hidden = exercises.length === 0;
+  byId('exercises').replaceChildren(...exercises.map(exercise => element('tr', {},
+    cell(dateTime(exercise.start), ''),
+    cell(exercise.title, ''),
+    cell(exercise.minutes == null ? '' : duration(exercise.minutes)),
+    cell(exercise.distanceKm == null ? '' : `${number(exercise.distanceKm)} km`),
+    cell(exercise.calories == null ? '' : `${number(exercise.calories)} kcal`),
+    cell(exercise.averageHeartRate == null ? '' : `${number(exercise.averageHeartRate)} bpm`),
+    element('td', {}, exercise.track
+      ? element('a', { href: accountPath(`track?name=${encodeURIComponent(exercise.track)}`), textContent: 'TCX' })
+      : ''))));
+}
+
+// --- Konto und Status
+
+async function loadMetrics() {
+  const account = state.account;
+  const metrics = await request(accountPath('metrics'));
+  if (account === state.account) {
+    state.metrics = metrics;
+    renderMetricPicker();
+  }
+}
+
+async function refreshStatus() {
+  const account = state.account;
+  const status = await request(accountPath('status'));
+  if (account !== state.account) {
+    return;
+  }
+
+  const { demo, configured } = state.app;
+  byId('connect').hidden = demo || (status.connected && !status.loginExpired);
+  byId('connect').href = `/auth/login?account=${encodeURIComponent(account)}`;
+  byId('disconnect').hidden = demo || !status.connected;
+  byId('sync').disabled = !status.connected || status.currentStep != null;
+  byId('status').textContent = describeStatus(status, configured);
+  renderTypes(status.types);
+
+  // Beim Nachladen der Historie erscheinen nach und nach neue Messreihen.
+  const run = status.lastRun?.at ?? null;
+  const isNewRun = run !== state.lastRun;
+  state.lastRun = run;
+  const foundFirstData = state.metrics.length === 0 && status.types.some(t => t.lastSuccess);
+  if (isNewRun || foundFirstData) {
+    await loadMetrics();
+    await loadData();
+  }
+}
+
+function describeStatus(status, configured) {
+  if (!configured) {
+    return 'Google ist noch nicht eingerichtet';
+  }
+
+  if (status.loginExpired) {
+    return 'Die Google-Anmeldung ist abgelaufen';
+  }
+
+  if (status.currentStep) {
+    return `Abruf läuft: ${status.currentStep}`;
+  }
+
+  if (!status.connected || !status.lastRun) {
+    return status.connected ? 'Noch kein Abruf' : 'Nicht verbunden';
+  }
+
+  const when = new Date(status.lastRun.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  const errors = status.types.filter(t => t.granted && t.lastError).length;
+  return `${OUTCOMES[status.lastRun.outcome]}, ${when}${errors > 0 ? `, ${errors} Datentypen mit Fehler` : ''}`;
+}
+
+function renderTypes(types) {
+  const day = text => new Date(text).toLocaleDateString('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
+  byId('types').replaceChildren(...types.map(type => element('tr', { className: type.granted ? '' : 'inactive' },
+    element('td', { textContent: type.id }),
+    element('td', { textContent: type.group }),
+    element('td', { textContent: type.from ? `${day(type.from)} bis ${day(type.until)}` : '' }),
+    element('td', { textContent: type.lastSuccess ? new Date(type.lastSuccess).toLocaleString('de-DE') : '' }),
+    element('td', { className: type.lastError ? 'error' : '', textContent: type.lastError ?? (type.granted ? '' : 'nicht freigegeben') }))));
+}
+
+async function openAccount(id) {
+  state.account = id;
+  state.metrics = [];
+  state.lastRun = null;
+  localStorage.setItem('account', id);
+  byId('account').value = id;
+  await loadMetrics();
+  await loadData();
+  await refreshStatus();
+}
+
+function renderAccounts() {
+  const { accounts, demo, hasPassword } = state.app;
+  byId('account').replaceChildren(...accounts.map(a => element('option', { value: a.id, textContent: a.name })));
+  byId('account').disabled = accounts.length === 0;
+  byId('add-account').hidden = demo;
+  byId('logout').hidden = !hasPassword;
+}
+
+async function addAccount(event) {
+  event.preventDefault();
+  byId('account-error').textContent = '';
+  try {
+    const added = await post('/api/accounts', { name: byId('account-name').value });
+    byId('account-dialog').close();
+    state.app = await request('/api/accounts');
+    renderAccounts();
+    showMessage(null);
+    await openAccount(added.id);
+  } catch (error) {
+    byId('account-error').textContent = error.message;
+  }
+}
+
+async function poll() {
+  if (state.account && !document.hidden) {
+    // Ein einzelner Aussetzer ist keine Meldung wert, der nächste Versuch kommt gleich.
+    await refreshStatus().catch(() => { byId('status').textContent = 'Der Collector antwortet nicht'; });
+  }
+
+  setTimeout(poll, 10_000);
+}
+
+async function start() {
+  const query = new URLSearchParams(location.search);
+  history.replaceState(null, '', '/');
+  state.app = await request('/api/accounts');
+  renderAccounts();
+  renderRange();
+  showMessage(state.app.demo ? 'Demo-Modus: Alle Daten sind erfunden.' : ERRORS[query.get('error')]);
+
+  const { accounts } = state.app;
+  const wanted = [query.get('account'), localStorage.getItem('account')];
+  const account = accounts.find(a => wanted.includes(a.id)) ?? accounts[0];
+  if (account) {
+    await openAccount(account.id);
+  } else {
+    byId('sync').disabled = true;
+    byId('status').textContent = 'Noch kein Konto angelegt';
+    byId('account-dialog').showModal();
+  }
+
+  setTimeout(poll, 3000);
+}
+
+byId('presets').addEventListener('click', guarded(event => event.target.dataset.days && showPreset(Number(event.target.dataset.days))));
+byId('back').addEventListener('click', guarded(() => shift(-1)));
+byId('forward').addEventListener('click', guarded(() => shift(1)));
+byId('zoom-in').addEventListener('click', guarded(() => zoom(0.5)));
+byId('zoom-out').addEventListener('click', guarded(() => zoom(2)));
+byId('undo').addEventListener('click', guarded(zoomBack));
+byId('account').addEventListener('change', guarded(event => openAccount(event.target.value)));
+byId('add-account').addEventListener('click', () => {
+  byId('account-form').reset();
+  byId('account-dialog').showModal();
+});
+byId('account-form').addEventListener('submit', addAccount);
+byId('account-cancel').addEventListener('click', () => byId('account-dialog').close());
+byId('sync').addEventListener('click', guarded(async () => {
+  await post(accountPath('sync'));
+  byId('status').textContent = 'Abruf gestartet';
+  setTimeout(guarded(refreshStatus), 1500);
+}));
+byId('disconnect').addEventListener('click', guarded(async () => {
+  if (confirm('Google-Zugriff widerrufen? Die gespeicherten Daten bleiben erhalten.')) {
+    const { revoked } = await post(accountPath('disconnect'));
+    showMessage(revoked ? null : 'Lokal getrennt. Google hat den Widerruf nicht bestätigt, bitte unter myaccount.google.com/connections prüfen.');
+    await refreshStatus();
+  }
+}));
+byId('logout').addEventListener('click', guarded(async () => {
+  await post('/logout');
+  location.href = '/login.html';
+}));
+
+let resizing;
+new ResizeObserver(() => {
+  cancelAnimationFrame(resizing);
+  resizing = requestAnimationFrame(() => state.charts.forEach(chart => chart.resize()));
+}).observe(byId('charts'));
+// Die Diagramme malen auf Canvas und übernehmen Farben nur beim Anlegen.
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', guarded(() => state.account && loadData()));
+
+guarded(start)();

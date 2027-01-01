@@ -1,0 +1,32 @@
+using FitbitDataCollector.Core.Application;
+using FitbitDataCollector.Core.Domain;
+using FitbitDataCollector.Google;
+using FitbitDataCollector.Sqlite;
+using Microsoft.Extensions.Time.Testing;
+
+namespace FitbitDataCollector.Tests.Classical;
+
+/// <summary>Abruf, Parser und Speicher ohne Test-Doubles, nur die Uhr steht still.</summary>
+public class DemoHealthSourceTests
+{
+    [Fact]
+    public async Task Complete_run_fills_the_archive_and_a_second_run_changes_nothing()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero));
+        using var directory = new TemporaryDirectory();
+        var source = new DemoHealthSource(time, person: 0);
+        using var database = new HealthDatabase(Path.Combine(directory.Path, "demo.db"), source.DataTypes);
+        var queries = new SqliteHealthQueries(database);
+        using var sync = new SyncService(
+            source, source, new SqliteHealthArchive(database), new SyncSettings(new DateOnly(2026, 2, 15), 7), time);
+
+        Assert.Equal(SyncOutcome.Completed, await sync.RunAsync(TestContext.Current.CancellationToken));
+        var first = queries.GetMetrics();
+        Assert.Equal(SyncOutcome.Completed, await sync.RunAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(first, m => m.Metric.Key == "sleep_asleep");
+        Assert.Equal(first, queries.GetMetrics());
+        Assert.Equal(new DateOnly(2026, 2, 15), first.Single(m => m.Metric.Key == "steps").FirstDay);
+        Assert.NotEmpty(queries.GetRecords("sleep", new DayRange(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 15)), 100));
+    }
+}

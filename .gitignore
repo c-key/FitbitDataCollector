@@ -1,0 +1,24 @@
+# Build
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.user
+
+# IDE und lokale Werkzeuge
+.vs/
+.idea/
+.vscode/
+.claude/
+
+# Gesundheitsdaten, Tokens und Zugangsdaten gehören nie ins Repo
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+.env
+.env.*
+!.env.example
+client_secret*.json
+appsettings.Local.json
+/secrets/

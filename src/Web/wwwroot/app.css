@@ -1,0 +1,124 @@
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#f4f6f7, #14181b);
+  --panel: light-dark(#ffffff, #1d2327);
+  --text: light-dark(#1c2326, #e4e9eb);
+  --border: light-dark(#d5dcdf, #353e44);
+  --accent: light-dark(#0f766e, #2b9f95);
+  --danger: light-dark(#b42318, #ff9b8f);
+  --deep: light-dark(#1e3a8a, #4565c9);
+  --light: light-dark(#7ba7e0, #7fb0ea);
+  --rem: light-dark(#8b5cf6, #b197fc);
+  --awake: light-dark(#f59e0b, #f7b84b);
+  --asleep: light-dark(#94a3b8, #7f8ea3);
+
+  /* Canvas kennt light-dark() nicht, deshalb stehen diese Farben einzeln. */
+  --line: #0f766e;
+  --band: #0f766e33;
+  --grid: #e3e8ea;
+  --muted: #5c686e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --line: #3fbfb3;
+    --band: #3fbfb333;
+    --grid: #2c3439;
+    --muted: #9daab0;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 15px/1.45 system-ui, sans-serif;
+}
+
+header, .toolbar, .group, .chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+header {
+  padding: 10px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+h1, h2 { margin: 0; font-size: 1.1rem; }
+h2 { font-size: 1rem; }
+main { max-width: 1400px; margin: 0 auto; padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.spacer { flex: 1; }
+.toolbar { gap: 8px 16px; }
+.group { gap: 4px; }
+
+button, select, input, .button {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 11px;
+}
+
+button, .button { cursor: pointer; text-decoration: none; }
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button[aria-pressed="true"], .primary { background: #0f766e; border-color: #0f766e; color: #fff; }
+input[type="checkbox"] { padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0;
+}
+
+.message { margin: 0; padding: 10px 14px; border-left: 4px solid var(--awake); background: var(--panel); }
+.error { color: var(--danger); }
+.hint, .unit, .readout, small, #status { color: var(--muted); }
+.hint { margin: 0; font-size: .9rem; }
+summary { cursor: pointer; }
+
+#metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
+#metrics label { display: block; }
+fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+
+#charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 14px; }
+.chart { min-width: 0; }
+.chart-head { min-height: 26px; }
+.chart-head a { margin-left: auto; }
+.readout { font-variant-numeric: tabular-nums; }
+.plot { overflow: hidden; }
+.u-select { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+#sleep svg { width: 100%; height: auto; font-size: 13px; fill: var(--text); }
+#sleep .grid { stroke: var(--border); }
+#sleep .axis { fill: var(--muted); font-size: 11px; }
+.legend { margin: 6px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.key { width: 14px; height: 14px; border-radius: 3px; margin-left: 8px; }
+.deep { background: var(--deep); fill: var(--deep); }
+.light { background: var(--light); fill: var(--light); }
+.rem { background: var(--rem); fill: var(--rem); }
+.awake { background: var(--awake); fill: var(--awake); }
+.asleep { background: var(--asleep); fill: var(--asleep); }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.inactive { color: var(--muted); }
+
+dialog { background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 10px; max-width: 420px; }
+dialog::backdrop { background: #0007; }
+.login { min-height: 100vh; grid-template-columns: auto; place-content: center; }
+.login form { display: grid; gap: 12px; min-width: 300px; }

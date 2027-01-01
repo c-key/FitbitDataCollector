@@ -1,0 +1,157 @@
+using FitbitDataCollector.Core.Application;
+using FitbitDataCollector.Core.Domain;
+using FitbitDataCollector.Core.Ports;
+using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+namespace FitbitDataCollector.Tests.London;
+
+/// <summary>Prüft, in welcher Reihenfolge und mit welchen Aufträgen der Anwendungsfall seine Ports benutzt.</summary>
+public sealed class SyncServiceTests : IDisposable
+{
+    private static readonly DateOnly Today = new(2026, 6, 15);
+    private static readonly DateOnly HistoryStart = Today.AddDays(-100);
+    private static readonly DataType Steps = new("steps", "Aktivität", 60, []);
+    private static readonly DataType Sleep = new("sleep", "Schlaf", 60, []);
+
+    private readonly IHealthSource _source = Substitute.For<IHealthSource>();
+    private readonly ITrackSource _tracks = Substitute.For<ITrackSource>();
+    private readonly IHealthArchive _archive = Substitute.For<IHealthArchive>();
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero));
+    private readonly SyncService _sync;
+
+    public SyncServiceTests()
+    {
+        _sync = new SyncService(_source, _tracks, _archive, new SyncSettings(HistoryStart, LateDataDays: 7), _time);
+        Grant(Steps);
+        _source.FetchAsync(Arg.Any<DataType>(), Arg.Any<DayRange>(), Arg.Any<CancellationToken>()).Returns([]);
+        _archive.GetProgress(Arg.Any<string>()).Returns(new SyncProgress(HistoryStart, Today));
+        _archive.GetLastDayWithData(Arg.Any<DataType>()).Returns(Today);
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _sync.Dispose();
+
+    [Fact]
+    public async Task Complete_archive_asks_only_for_today()
+    {
+        await _sync.RunAsync(Token);
+
+        await _source.Received(1).FetchAsync(Steps, new DayRange(Today, Today.AddDays(1)), Token);
+        await _source.Received(1).FetchAsync(Arg.Any<DataType>(), Arg.Any<DayRange>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Data_is_stored_before_the_progress()
+    {
+        IReadOnlyList<DataPoint> points = [new(Today.ToDateTime(default), default, default, 0, null, [], null)];
+        Fetch(Steps).Returns(points);
+
+        await _sync.RunAsync(Token);
+
+        Received.InOrder(() =>
+        {
+            _archive.ReplaceDays(Steps, points);
+            _archive.SaveProgress("steps", new SyncProgress(HistoryStart, Today));
+            // Ein Ergebnis nach den neuen Daten, eins nach der Historie.
+            _archive.SaveOutcome("steps", _time.GetUtcNow(), null);
+            _archive.SaveOutcome("steps", _time.GetUtcNow(), null);
+        });
+    }
+
+    [Fact]
+    public async Task Recent_days_of_all_types_come_before_any_history()
+    {
+        Grant(Steps, Sleep);
+        _archive.GetProgress(Arg.Any<string>()).Returns(new SyncProgress(Today.AddDays(-60), Today));
+
+        await _sync.RunAsync(Token);
+
+        var recent = new DayRange(Today, Today.AddDays(1));
+        var history = new DayRange(HistoryStart, Today.AddDays(-60));
+        Received.InOrder(() =>
+        {
+            _source.FetchAsync(Steps, recent, Token);
+            _source.FetchAsync(Sleep, recent, Token);
+            _source.FetchAsync(Steps, history, Token);
+            _source.FetchAsync(Sleep, history, Token);
+        });
+    }
+
+    [Fact]
+    public async Task Rejected_type_is_reported_and_does_not_stop_the_others()
+    {
+        Grant(Steps, Sleep);
+        Fetch(Steps).ThrowsAsync(new HealthSourceException("HTTP 403"));
+
+        var outcome = await _sync.RunAsync(Token);
+
+        Assert.Equal(SyncOutcome.Completed, outcome);
+        _archive.Received(1).SaveOutcome("steps", _time.GetUtcNow(), "HTTP 403");
+        _archive.DidNotReceive().SaveProgress("steps", Arg.Any<SyncProgress>());
+        _archive.Received().SaveOutcome("sleep", _time.GetUtcNow(), null);
+    }
+
+    [Fact]
+    public async Task Without_network_the_run_stops_at_once()
+    {
+        Grant(Steps, Sleep);
+        Fetch(Steps).ThrowsAsync(new HttpRequestException("kein Netz"));
+
+        Assert.Equal(SyncOutcome.SourceUnreachable, await _sync.RunAsync(Token));
+        await _source.DidNotReceive().FetchAsync(Sleep, Arg.Any<DayRange>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Without_login_nothing_is_fetched()
+    {
+        Grant();
+
+        Assert.Equal(SyncOutcome.NotAuthorized, await _sync.RunAsync(Token));
+        await _source.DidNotReceive().FetchAsync(Arg.Any<DataType>(), Arg.Any<DayRange>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Expired_login_is_reported()
+    {
+        Fetch(Steps).ThrowsAsync(new ReauthorizationRequiredException("abgelaufen"));
+
+        Assert.Equal(SyncOutcome.NotAuthorized, await _sync.RunAsync(Token));
+    }
+
+    [Fact]
+    public async Task Second_run_at_the_same_time_is_refused()
+    {
+        var pending = new TaskCompletionSource<IReadOnlyList<DataPoint>>();
+        Fetch(Steps).Returns(pending.Task);
+        var first = _sync.RunAsync(Token);
+
+        Assert.Equal(SyncOutcome.AlreadyRunning, await _sync.RunAsync(Token));
+        Assert.NotNull(_sync.CurrentStep);
+
+        pending.SetResult([]);
+        Assert.Equal(SyncOutcome.Completed, await first);
+        Assert.Null(_sync.CurrentStep);
+    }
+
+    [Fact]
+    public async Task Tracks_are_fetched_only_with_location_permission()
+    {
+        _archive.GetExercisesWithoutTrack(Arg.Any<int>()).Returns(["lauf-1"]);
+        _tracks.FetchTrackAsync("lauf-1", Arg.Any<CancellationToken>()).Returns("<tcx/>");
+
+        await _sync.RunAsync(Token);
+        _archive.DidNotReceive().SaveTrack(Arg.Any<string>(), Arg.Any<string?>());
+
+        _tracks.IsGrantedAsync(Arg.Any<CancellationToken>()).Returns(true);
+        await _sync.RunAsync(Token);
+        _archive.Received(1).SaveTrack("lauf-1", "<tcx/>");
+    }
+
+    private void Grant(params DataType[] types) => _source.GetGrantedTypesAsync(Arg.Any<CancellationToken>()).Returns(types);
+
+    private Task<IReadOnlyList<DataPoint>> Fetch(DataType type) =>
+        _source.FetchAsync(type, Arg.Any<DayRange>(), Arg.Any<CancellationToken>());
+}

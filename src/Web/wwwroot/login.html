@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Anmelden · Fitbit Data Collector</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="login.js"></script>
+</head>
+<body>
+  <main class="login">
+    <form id="login" class="panel">
+      <h1>Anmelden</h1>
+      <label>Passwort <input id="password" type="password" autocomplete="current-password" required autofocus></label>
+      <p id="error" class="error" role="alert"></p>
+      <button type="submit" class="primary">Anmelden</button>
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Fitbit Data Collector</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="vendor/uplot-1.6.32/uPlot.min.css">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Fitbit Data Collector</h1>
+    <label>Konto <select id="account"></select></label>
+    <button id="add-account" type="button">Konto hinzufügen</button>
+    <span class="spacer"></span>
+    <span id="status" role="status"></span>
+    <button id="sync" type="button">Jetzt abrufen</button>
+    <a id="connect" class="button primary" hidden>Mit Google verbinden</a>
+    <button id="disconnect" type="button" hidden>Trennen</button>
+    <button id="logout" type="button" hidden>Abmelden</button>
+  </header>
+
+  <main>
+    <p id="message" class="message" role="alert" hidden></p>
+
+    <nav class="toolbar" aria-label="Zeitraum">
+      <div class="group" id="presets">
+        <button type="button" data-days="1">Tag</button>
+        <button type="button" data-days="7">7 Tage</button>
+        <button type="button" data-days="30">30 Tage</button>
+        <button type="button" data-days="90">90 Tage</button>
+        <button type="button" data-days="365">Jahr</button>
+      </div>
+      <div class="group">
+        <button id="back" type="button" aria-label="Früherer Zeitraum">◀</button>
+        <button id="forward" type="button" aria-label="Späterer Zeitraum">▶</button>
+      </div>
+      <div class="group">
+        <button id="zoom-in" type="button" aria-label="Vergrößern">+</button>
+        <button id="zoom-out" type="button" aria-label="Verkleinern">−</button>
+        <button id="undo" type="button">Zoom zurück</button>
+      </div>
+      <strong id="range"></strong>
+    </nav>
+
+    <details class="panel">
+      <summary>Messreihen auswählen</summary>
+      <div id="metrics"></div>
+    </details>
+
+    <p class="hint">In einem Diagramm ziehen vergrößert alle Diagramme, ein Doppelklick geht einen Schritt zurück.</p>
+    <section id="charts" aria-label="Diagramme"></section>
+
+    <section class="panel" id="sleep-panel" hidden>
+      <h2>Schlafphasen</h2>
+      <p class="legend">
+        <span class="key deep"></span> Tief
+        <span class="key light"></span> Leicht
+        <span class="key rem"></span> REM
+        <span class="key awake"></span> Wach
+        <span class="key asleep"></span> ohne Phase
+      </p>
+      <div id="sleep"></div>
+    </section>
+
+    <section class="panel" id="exercise-panel" hidden>
+      <h2>Training</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>Beginn</th><th>Art</th><th class="number">Dauer</th><th class="number">Distanz</th><th class="number">Kalorien</th><th class="number">Ø Puls</th><th>GPS</th></tr>
+          </thead>
+          <tbody id="exercises"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <details class="panel">
+      <summary>Stand der Datentypen</summary>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Datentyp</th><th>Gruppe</th><th>Abgerufen</th><th>Letzter Erfolg</th><th>Hinweis</th></tr></thead>
+          <tbody id="types"></tbody>
+        </table>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="account-dialog">
+    <form method="dialog" id="account-form">
+      <h2>Konto hinzufügen</h2>
+      <p>Das Konto bekommt eine eigene Datenbank. Danach verbindest du es mit Google.</p>
+      <label>Name <input id="account-name" maxlength="40" required autocomplete="off"></label>
+      <p id="account-error" class="error" role="alert"></p>
+      <div class="group">
+        <button type="submit" class="primary">Anlegen</button>
+        <button type="button" id="account-cancel">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/FitbitDataCollector.Core.csproj" />
+  </Folder>
+  <Folder Name="/src/Google/">
+    <Project Path="src/Google/FitbitDataCollector.Google.csproj" />
+  </Folder>
+  <Folder Name="/src/Sqlite/">
+    <Project Path="src/Sqlite/FitbitDataCollector.Sqlite.csproj" />
+  </Folder>
+  <Folder Name="/src/Web/">
+    <Project Path="src/Web/FitbitDataCollector.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/Tests/">
+    <Project Path="tests/Tests/FitbitDataCollector.Tests.csproj" />
+  </Folder>
+</Solution>
