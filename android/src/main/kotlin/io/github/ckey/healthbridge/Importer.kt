@@ -38,7 +38,7 @@ class Importer(
         var end = days.end
         while (end > days.first) {
             val start = maxOf(end.minusDays(DAYS_PER_STEP), days.first)
-            for (day in start.datesUntil(end)) {
+            for (day in generateSequence(start) { it.plusDays(1) }.takeWhile { it < end }) {
                 for ((key, mapping) in metrics) {
                     write(mapping.toRecords(database.measurements(key, day), run))
                 }
