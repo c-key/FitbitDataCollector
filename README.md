@@ -1,0 +1,146 @@
+# Fitbit Data Collector
+
+Holt deine Fitbit-Daten über die Google Health API, speichert sie lokal in SQLite und zeigt sie im Browser als Diagramme mit Zoom.
+
+- Mehrere Konten, jedes mit eigener Datenbank
+- Ein Abruf holt nur, was in der Datenbank fehlt
+- Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
+- CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
+- Läuft unter Windows und als Container
+
+Fitbit hat seine eigene Web API abgeschaltet, deshalb nutzt das Projekt den Nachfolger von Google.
+Das Projekt ist kein Produkt von Google oder Fitbit und kein Medizinprodukt.
+
+**Stand:** Gegen die echte Google-API ist es noch nicht getestet, nur gegen nachgestellte Antworten und im Demo-Modus.
+Siehe [offene Punkte](docs/offene-punkte.md).
+
+## Ausprobieren ohne Google
+
+Benötigt das [.NET SDK 10](https://dotnet.microsoft.com/download).
+
+```powershell
+dotnet run --project src/Web -- --Collector:Demo=true
+```
+
+Dann <http://localhost:5080> öffnen. Der Demo-Modus zeigt erfundene Daten aus einem eigenen Ordner.
+
+## Google einrichten
+
+Einmalig, Anleitung von Google: <https://developers.google.com/health/setup>
+
+1. In der Google Cloud Console ein Projekt anlegen und die **Google Health API** aktivieren.
+2. Unter „Audience“ den Typ **External** wählen und jedes Google-Konto, das du abrufen willst, als Testnutzer eintragen.
+3. Unter „Data Access“ die lesenden Scopes der Health API (`googlehealth.….readonly`) hinzufügen.
+4. Einen OAuth-Client vom Typ **Web application** anlegen mit der Redirect-URI `http://localhost:5080/auth/callback`.
+
+Solange das Projekt auf „Testing“ steht, läuft jede Anmeldung nach 7 Tagen ab. Mit „In production“ entfällt das, Google zeigt dann bei der Anmeldung eine Warnung vor einer ungeprüften App.
+
+Lehnt Google die Anmeldung mit `invalid_scope` ab, kannst du einzelne Scopes weglassen:
+
+```powershell
+dotnet user-secrets set "Google:ExcludedScopes:0" "nutrition.readonly" --project src/Web
+```
+
+## Starten unter Windows
+
+```powershell
+dotnet user-secrets set "Google:ClientId" "<Client-ID>" --project src/Web
+```
+
+```powershell
+dotnet user-secrets set "Google:ClientSecret" "<Client-Secret>" --project src/Web
+```
+
+```powershell
+dotnet run --project src/Web
+```
+
+Auf <http://localhost:5080> ein Konto anlegen und mit Google verbinden. Danach ruft die Anwendung jede Stunde ab, solange sie läuft.
+
+Für den Start mit der Anmeldung an Windows das Programm veröffentlichen und eine Aufgabe anlegen (die Aufgabe ist noch nicht getestet):
+
+```powershell
+dotnet publish src/Web -c Release -o "$HOME\FitbitDataCollector"
+```
+
+```powershell
+Register-ScheduledTask -TaskName "Fitbit Data Collector" -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Action (New-ScheduledTaskAction -Execute "$HOME\FitbitDataCollector\FitbitDataCollector.exe" -WorkingDirectory "$HOME\FitbitDataCollector") -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0)
+```
+
+## Starten mit Docker
+
+Den Ordner `secrets` neben `compose.yaml` anlegen. Er steht in `.gitignore` und enthält drei Dateien:
+
+| Datei | Inhalt |
+|---|---|
+| `google-client-id` | Client-ID |
+| `google-client-secret` | Client-Secret |
+| `password` | Passwort für die Oberfläche, mindestens 12 Zeichen |
+
+Der Container läuft als Benutzer 1654 und muss die Dateien lesen können. Unter Linux reicht `chmod 644` auf die Dateien.
+
+```powershell
+docker compose up -d --build
+```
+
+Der Port ist nur auf dem Docker-Rechner selbst offen. Vom PC auf ein NAS gibt es zwei Wege:
+
+- **SSH-Tunnel:** `ssh -L 5080:localhost:5080 nas`, dann <http://localhost:5080> öffnen. Die Redirect-URI bleibt gleich.
+- **Reverse Proxy mit HTTPS und eigener Domain:** In `compose.yaml` `AllowedHosts: fitbit.example.net` und `ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"` setzen und `https://fitbit.example.net/auth/callback` bei Google als Redirect-URI eintragen.
+
+Den Port nicht ohne HTTPS ins Netz öffnen, sonst gehen Passwort und Gesundheitsdaten unverschlüsselt über die Leitung.
+
+## Einstellungen
+
+Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als Argument (`--Collector:HistoryStart=…`) oder in `appsettings.json`.
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `Collector:DataDirectory` | `%LOCALAPPDATA%\FitbitDataCollector` | Ordner mit allen Konten |
+| `Collector:KeysDirectory` | Unterordner `keys` | Schlüssel für die Google-Tokens |
+| `Collector:HistoryStart` | ein Jahr zurück | Ältester Tag, z. B. `2020-01-01`. Gilt für alle Konten |
+| `Collector:SyncIntervalMinutes` | 60 | Abstand der Abrufe |
+| `Collector:LateDataDays` | 7 | So viele Tage liest der erste Abruf eines Tages erneut, weil Google Daten nachliefert |
+| `Collector:Password` | leer | Pflicht für Zugriffe aus dem Netz |
+| `Google:ExcludedScopes` | leer | Scopes, die nicht angefragt werden |
+
+## Daten weiterverarbeiten
+
+Jedes Konto hat den Ordner `accounts\<Kennung>` mit `account.json` (Name), `health.db` und `google-token.bin`.
+
+| In der Datenbank | Inhalt |
+|---|---|
+| `v_daily` | Ein Wert je Messreihe und Tag |
+| `v_sample` | Alle Einzelwerte mit Orts- und UTC-Zeit |
+| `record` | Schlaf, Training, EKG usw. als Original-JSON |
+| `track` | GPS-Strecken als TCX |
+
+```sql
+SELECT day, value FROM v_daily WHERE metric = 'resting_heart_rate' ORDER BY day;
+```
+
+Lesen geht auch, während die Anwendung läuft.
+
+## Datenschutz
+
+- Die Anwendung spricht nur mit Google. Es gibt keine Telemetrie, und der Browser lädt nichts von fremden Servern.
+- Sie fragt nur Leserechte an.
+- Den Datenordner darf nur dein Benutzerkonto lesen. Die Datenbanken sind **nicht verschlüsselt**, die Google-Tokens schon.
+- Wer das Passwort kennt, sieht alle Konten.
+
+**Sichern:** Anwendung beenden und den Datenordner kopieren. Ohne den Ordner `keys` musst du dich nur neu mit Google verbinden.
+
+**Konto entfernen:** in der Oberfläche auf „Trennen“ klicken, Anwendung beenden, Ordner des Kontos löschen.
+
+## Entwickeln
+
+```powershell
+dotnet test
+```
+
+Aufbau und Entscheidungen stehen in [docs/architektur.md](docs/architektur.md).
+
+## Lizenz
+
+[MIT](LICENSE). Die Diagramme zeichnet [uPlot](https://github.com/leeoniya/uPlot), ebenfalls MIT.
+Die Idee stammt von [fitness-dashboard](https://github.com/jlai/fitness-dashboard).
