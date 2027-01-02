@@ -1,0 +1,23 @@
+#facts { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0 0 12px; }
+#facts dt { color: var(--muted); font-size: .9rem; }
+#facts dd { margin: 0; font-weight: 600; }
+
+/* Millimeterpapier bleibt auch im dunklen Modus hell, damit die Kurve wie auf dem Ausdruck aussieht. */
+#strips svg { display: block; width: 100%; min-width: 900px; height: auto; background: #fff; }
+#strips .fine { stroke: #f6c9c9; stroke-width: .1; }
+#strips .coarse { stroke: #e79a9a; stroke-width: .2; }
+#strips .curve { fill: none; stroke: #111; stroke-width: .3; stroke-linejoin: round; }
+#strips text { font: 3px system-ui, sans-serif; fill: #444; }
+
+@page { size: A4 landscape; margin: 10mm; }
+
+@media print {
+  :root { color-scheme: light; }
+  body { background: #fff; color: #000; }
+  header button, header .button { display: none; }
+  header, .panel { border: 0; background: none; padding: 0; }
+  main { padding: 0; }
+  #facts dt, .hint { color: #444; }
+  .scroll { overflow: visible; }
+  #strips svg { width: 250mm; min-width: 0; break-inside: avoid; print-color-adjust: exact; }
+}

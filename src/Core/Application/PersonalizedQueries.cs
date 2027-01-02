@@ -79,6 +79,8 @@ public sealed class PersonalizedQueries(IHealthQueries stored, ISettingsStore se
 
     public IReadOnlyList<StoredRecord> GetRecords(string dataTypeId, DayRange range, int limit) => stored.GetRecords(dataTypeId, range, limit);
 
+    public StoredRecord? GetRecord(string dataTypeId, string name) => stored.GetRecord(dataTypeId, name);
+
     public string? GetTrack(string exerciseName) => stored.GetTrack(exerciseName);
 
     public IReadOnlyList<TypeOutcome> GetOutcomes() => stored.GetOutcomes();

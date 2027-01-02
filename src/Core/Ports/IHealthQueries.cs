@@ -27,6 +27,8 @@ public interface IHealthQueries
 
     IReadOnlyList<StoredRecord> GetRecords(string dataTypeId, DayRange range, int limit);
 
+    StoredRecord? GetRecord(string dataTypeId, string name);
+
     string? GetTrack(string exerciseName);
 
     /// <summary>Liest zeilenweise, damit auch Jahre an Pulsdaten nicht in den Speicher müssen.</summary>

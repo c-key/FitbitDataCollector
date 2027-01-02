@@ -8,4 +8,7 @@ public interface IRecordReader
     SleepSession? ReadSleep(StoredRecord stored);
 
     ExerciseSession? ReadExercise(StoredRecord stored);
+
+    /// <returns>null, wenn die Quelle keine EKGs liefert.</returns>
+    Electrocardiogram? ReadElectrocardiogram(StoredRecord stored);
 }

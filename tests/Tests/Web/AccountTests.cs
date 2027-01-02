@@ -130,10 +130,33 @@ public class AccountTests
         Assert.False(Directory.Exists(Path.Combine(app.DataDirectory, "accounts")));
     }
 
+    [Fact]
+    public async Task Ecg_is_listed_and_available_as_curve_and_csv()
+    {
+        await using var app = CollectorApp.Local(("Collector:Demo", "true"), ("Collector:HistoryStart", DateTime.Now.AddDays(-9).ToString("yyyy-MM-dd", null)));
+        using var browser = app.CreateBrowser();
+        await WaitForMetricAsync(browser, "demo-1", "ecg_heart_rate");
+
+        var list = await browser.GetFromJsonAsync<JsonElement>($"/api/accounts/demo-1/ecgs?from=0&to={DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds()}", Token);
+        var listed = list.EnumerateArray().First();
+        var query = $"name={Uri.EscapeDataString(listed.GetProperty("name").GetString()!)}";
+        var ecg = await browser.GetFromJsonAsync<JsonElement>($"/api/accounts/demo-1/ecg?{query}", Token);
+        var csv = await browser.GetStringAsync($"/api/accounts/demo-1/ecg.csv?{query}", Token);
+
+        Assert.Equal(30, listed.GetProperty("seconds").GetDouble());
+        Assert.Equal("SinusRhythm", ecg.GetProperty("result").GetString());
+        Assert.Equal(7500, ecg.GetProperty("millivolts").GetArrayLength());
+        Assert.StartsWith("seconds,millivolts\n0,", csv);
+        Assert.Equal(7501, csv.TrimEnd().Split('\n').Length);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/api/accounts/demo-1/ecg?name=x", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/api/accounts/demo-1/ecg.csv?name=x", Token)).StatusCode);
+    }
+
     [Theory]
     [InlineData("series?metric=steps&from=10&to=5")]
     [InlineData("series?metric=steps&from=-5&to=5")]
     [InlineData("sleep?from=0&to=99999999999999")]
+    [InlineData("ecgs?from=10&to=5")]
     [InlineData("exercises?from=0&to=9223372036854775807")]
     public async Task Invalid_ranges_are_refused(string path)
     {

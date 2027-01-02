@@ -7,6 +7,26 @@ namespace HealthDataCollector.Tests.Classical;
 
 public class DataPointParserTests
 {
+    private static readonly TimeZoneInfo Summer = TimeZoneInfo.CreateCustomTimeZone("Sommerzeit", TimeSpan.FromHours(2), "Sommerzeit", "Sommerzeit");
+
+    [Theory]
+    [InlineData("", 14, 120)]
+    [InlineData(",\"startUtcOffset\":\"0s\",\"endUtcOffset\":\"0s\"", 14, 120)]
+    [InlineData(",\"startUtcOffset\":\"32400s\",\"endUtcOffset\":\"32400s\"", 21, 540)]
+    public void Ecg_without_an_offset_uses_the_time_zone_of_the_collector(string offsets, int hour, int minutes)
+    {
+        var point = Parse("electrocardiogram", $$"""
+            {"name":"ekg-1","electrocardiogram":{"interval":{"startTime":"2026-06-15T12:00:00Z","endTime":"2026-06-15T12:00:00Z"{{offsets}} },"beatsPerMinuteAvg":"64"} }
+            """);
+
+        Assert.NotNull(point);
+        Assert.Equal(new DateTime(2026, 6, 15, hour, 0, 0), point.LocalStart);
+        Assert.Equal(point.LocalStart, point.LocalEnd);
+        Assert.Equal(minutes, point.OffsetMinutes);
+        Assert.Equal([new MetricValue("ecg_heart_rate", 64)], point.Values);
+        Assert.Contains("ekg-1", point.Json);
+    }
+
     [Fact]
     public void Sample_is_stored_in_local_time_with_its_offset()
     {
@@ -248,5 +268,5 @@ public class DataPointParserTests
     }
 
     private static DataPoint? Parse(string typeId, string json) =>
-        DataPointParser.Parse(GoogleDataTypeCatalog.All.Single(t => t.Id == typeId), JsonDocument.Parse(json).RootElement);
+        DataPointParser.Parse(GoogleDataTypeCatalog.All.Single(t => t.Id == typeId), JsonDocument.Parse(json).RootElement, Summer);
 }

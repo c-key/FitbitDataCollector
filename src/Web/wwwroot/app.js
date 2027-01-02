@@ -1,5 +1,6 @@
 import { post, put, remove, request } from './api.js';
 import { createChart } from './charts.js';
+import { ECG_RESULTS } from './ecg-result.js';
 import { openImport } from './import.js';
 import { renderSleep } from './sleep.js';
 import { showTrack } from './track.js';
@@ -256,10 +257,11 @@ async function loadData() {
     ? metric.sources.map(({ source }) => ({ metric, source }))
     : [{ metric }]));
   const points = Math.min(Math.max(Math.round(byId('charts').clientWidth / 2), 200), 1200);
-  const [cycle, sleep, exercises, notes, ...series] = await Promise.all([
+  const [cycle, sleep, exercises, ecgs, notes, ...series] = await Promise.all([
     request(accountPath('cycle')),
     request(accountPath(`sleep?from=${from}&to=${to}`)),
     request(accountPath(`exercises?from=${from}&to=${to}`)),
+    request(accountPath(`ecgs?from=${from}&to=${to}`)),
     request(accountPath(`notes?from=${from}&to=${to}`)),
     ...wanted.map(async ({ metric, source }) => ({
       ...await request(accountPath(`series?metric=${encodeURIComponent(metric.key)}&from=${from}&to=${to}&points=${points}${sourceQuery(source)}`)),
@@ -276,6 +278,7 @@ async function loadData() {
   byId('sleep-panel').hidden = sleep.length === 0;
   renderSleep(byId('sleep'), sleep);
   renderExercises(exercises);
+  renderElectrocardiograms(ecgs);
   renderNotes(notes);
   renderCycle(cycle.outlook);
 }
@@ -346,6 +349,19 @@ function renderExercises(exercises) {
         textContent: 'Strecke',
         onclick: guarded(() => showTrack(accountPath('track'), exercise.track, `${exercise.title}, ${dateTime(exercise.start)}`)),
       })
+      : ''))));
+}
+
+function renderElectrocardiograms(ecgs) {
+  const cell = (text, className = '') => element('td', { className, textContent: text });
+  byId('ecg-panel').hidden = ecgs.length === 0;
+  byId('ecgs').replaceChildren(...ecgs.map(ecg => element('tr', {},
+    cell(dateTime(ecg.start)),
+    cell(ECG_RESULTS[ecg.result]),
+    cell(ecg.averageHeartRate == null ? '' : `${number(ecg.averageHeartRate)} bpm`, 'number'),
+    cell(ecg.seconds > 0 ? `${number(ecg.seconds)} s` : '', 'number'),
+    element('td', {}, ecg.name
+      ? element('a', { href: `/ecg.html?account=${encodeURIComponent(state.account)}&name=${encodeURIComponent(ecg.name)}`, textContent: 'Ansehen' })
       : ''))));
 }
 

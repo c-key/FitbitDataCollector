@@ -7,7 +7,8 @@ namespace HealthDataCollector.Google;
 internal static class DataPointParser
 {
     /// <returns>null, wenn dem Punkt Zeitstempel oder Nutzdaten fehlen.</returns>
-    public static DataPoint? Parse(GoogleDataType type, JsonElement point)
+    /// <param name="zone">Zeitzone für EKGs, denen Google keinen Versatz mitgibt.</param>
+    public static DataPoint? Parse(GoogleDataType type, JsonElement point, TimeZoneInfo zone)
     {
         if (Find(point, type.JsonProperty) is not { ValueKind: JsonValueKind.Object } payload)
         {
@@ -21,6 +22,7 @@ internal static class DataPointParser
             { Kind: PointKind.Sample } => LocalTimestamp(payload, "sampleTime.physicalTime", "sampleTime.utcOffset") is { } sample
                 ? (sample, sample)
                 : null,
+            { Kind: PointKind.Electrocardiogram } => WithZone(Between(payload), zone),
             _ => Between(payload),
         };
 
@@ -59,6 +61,12 @@ internal static class DataPointParser
 
         return (start, LocalTimestamp(payload, "interval.endTime", "interval.endUtcOffset") ?? start);
     }
+
+    /// <summary>Bei älteren EKGs fehlt der Versatz oder ist 0, die Uhrzeit gälte sonst als UTC.</summary>
+    private static (DateTimeOffset Start, DateTimeOffset End)? WithZone((DateTimeOffset Start, DateTimeOffset End)? times, TimeZoneInfo zone) =>
+        times is { } found && found.Start.Offset == TimeSpan.Zero
+            ? (TimeZoneInfo.ConvertTime(found.Start, zone), TimeZoneInfo.ConvertTime(found.End, zone))
+            : times;
 
     private static (DateTimeOffset Start, DateTimeOffset End)? FullDay(JsonElement element, string path)
     {

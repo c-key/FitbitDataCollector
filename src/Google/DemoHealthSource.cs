@@ -18,6 +18,7 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
     [
         "daily-resting-heart-rate", "daily-heart-rate-variability", "daily-oxygen-saturation", "daily-respiratory-rate",
         "total-calories", "sleep", "exercise", "weight", "steps", "distance", "active-zone-minutes", "heart-rate",
+        "electrocardiogram",
     ];
 
     public IReadOnlyList<DataType> DataTypes { get; } = [.. GoogleDataTypeCatalog.All.Select(t => t.ToDomain())];
@@ -81,6 +82,7 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
             "weight" => day.DayNumber % 3 == 0 ? [At(start.AddHours(7), 0, ("weight", 78 - (12 * person) + (2 * season) + (0.6 * load)))] : [],
             "sleep" => [CreateSleep(start, load)],
             "exercise" => active ? [CreateExercise(start, load)] : [],
+            "electrocardiogram" => day.DayNumber % 7 == 0 ? [CreateElectrocardiogram(start, load, noise)] : [],
             _ => Enumerable.Range(0, 1440).SelectMany(minute => CreateMinute(typeId, start, minute, active, noise)),
         };
 
@@ -113,6 +115,45 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
                 yield return At(time, 1, ("active_zone_minutes", 2));
                 break;
         }
+    }
+
+    /// <summary>30 Sekunden mit erfundenen Herzschlägen: je eine Glockenkurve für P, Q, R, S und T.</summary>
+    private static DataPoint CreateElectrocardiogram(DateTime day, double load, Random noise)
+    {
+        const int Hertz = 250;
+        const int Divisor = 10_000;
+        (double Position, double Width, double Height)[] waves = [(-0.17, 0.025, 0.12), (-0.03, 0.009, -0.1), (0, 0.011, 1.1), (0.032, 0.01, -0.22), (0.27, 0.05, 0.28)];
+        var heartRate = Math.Round(60 + (12 * load));
+        var beats = new List<double>();
+        for (var beat = 0.3; beat < 31; beat += (60 / heartRate) + (0.04 * (noise.NextDouble() - 0.5)))
+        {
+            beats.Add(beat);
+        }
+
+        var samples = Enumerable.Range(0, 30 * Hertz).Select(i =>
+        {
+            var second = (double)i / Hertz;
+            var millivolts = (0.05 * Math.Sin(second * 1.3)) + (0.015 * (noise.NextDouble() - 0.5))
+                + beats.Where(b => Math.Abs(b - second) < 0.6)
+                    .Sum(b => waves.Sum(w => w.Height * Math.Exp(-Math.Pow((second - b - w.Position) / w.Width, 2) / 2)));
+            return (int)Math.Round(millivolts * Divisor);
+        });
+        var start = Utc(day.AddHours(8));
+        return Parse("electrocardiogram", new
+        {
+            name = $"users/me/dataTypes/electrocardiogram/dataPoints/demo-{day:yyyyMMdd}",
+            electrocardiogram = new
+            {
+                interval = new { startTime = start, startUtcOffset = "3600s", endTime = start, endUtcOffset = "3600s" },
+                resultClassification = "NORMAL_SINUS_RHYTHM",
+                beatsPerMinuteAvg = Int64(heartRate),
+                samplingFrequencyHertz = Hertz,
+                millivoltsScalingFactor = Divisor,
+                leadNumber = 1,
+                waveformSamples = samples,
+                medicalDeviceInfo = new { deviceModel = "Erfundene Uhr" },
+            },
+        });
     }
 #pragma warning restore CA5394
 
@@ -176,7 +217,7 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
     }
 
     private static DataPoint Parse(string typeId, object point) =>
-        DataPointParser.Parse(GoogleDataTypeCatalog.All.Single(t => t.Id == typeId), JsonSerializer.SerializeToElement(point))
+        DataPointParser.Parse(GoogleDataTypeCatalog.All.Single(t => t.Id == typeId), JsonSerializer.SerializeToElement(point), TimeZoneInfo.Utc)
         ?? throw new InvalidOperationException($"Demodaten für {typeId} sind unvollständig.");
 
     private static DataPoint At(DateTime start, int minutes, params (string Key, double Value)[] values) =>

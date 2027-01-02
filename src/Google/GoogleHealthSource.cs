@@ -49,7 +49,7 @@ public sealed class GoogleHealthSource(HttpClient http, AccessTokenProvider toke
             {
                 foreach (var element in list.EnumerateArray())
                 {
-                    if (DataPointParser.Parse(googleType, element) is { } point && range.Contains(point.Day))
+                    if (DataPointParser.Parse(googleType, element, time.LocalTimeZone) is { } point && range.Contains(point.Day))
                     {
                         points.Add(point);
                     }

@@ -11,6 +11,7 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 - Vorhersage für Periode, fruchtbare Tage und Eisprung mit wählbarer Berechnung
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - GPS-Strecken als Form mit Höhe und Puls, ohne Karte und ohne fremde Server
+- EKGs von Google mit Kurve, Bericht zum Drucken und CSV
 - [Automatische Sicherung](#sichern-und-wiederherstellen) in einen Ordner deiner Wahl
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
 - Seite mit dem Zustand der Datenbank und Hinweisen zur Pflege
@@ -20,7 +21,7 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 Fitbit hat seine eigene Web API abgeschaltet, deshalb nutzt das Projekt den Nachfolger von Google.
 Das Projekt ist kein Produkt von Google, Fitbit oder Garmin und kein Medizinprodukt.
 
-**Stand:** Der Abruf bei Garmin läuft mit einem echten Konto, GPS-Strecken von dort sind noch nicht geprüft. Bei Google ist er nur gegen nachgestellte Antworten getestet. Der Import ist mit nachgebauten Dateien getestet, nicht mit echten Exporten. Die Android-App ist noch auf keinem Gerät gelaufen.
+**Stand:** Der Abruf bei Garmin läuft mit einem echten Konto, GPS-Strecken von dort sind noch nicht geprüft. Bei Google ist er nur gegen nachgestellte Antworten getestet, das gilt auch für EKGs. Der Import ist mit nachgebauten Dateien getestet, nicht mit echten Exporten. Die Android-App ist noch auf keinem Gerät gelaufen.
 Siehe [offene Punkte](docs/offene-punkte.md).
 
 ## Ausprobieren ohne Konto
@@ -274,6 +275,8 @@ Lesen geht auch, während die Anwendung läuft.
 
 **Strecken:** Trainings mit GPS haben in der Liste den Knopf „Strecke“. Er zeigt die Form der Strecke, Höhe und Puls. Dort lässt sie sich auch als TCX herunterladen. Ein Lauf holt höchstens 50 Strecken, bei vielen alten Trainings dauert es deshalb einige Stunden.
 
+**EKG:** Die Tabelle „EKG“ nennt Zeit, Einordnung, Puls und Dauer. „Ansehen“ öffnet den Bericht mit der Kurve auf Millimeterpapier (25 mm/s, 10 mm/mV). Er lässt sich drucken oder als PDF speichern, die Messwerte gibt es als CSV. Google liefert keinen fertigen Bericht, der Collector zeichnet ihn aus den Messwerten. Die Einordnung stammt von Google und ist kein ärztlicher Befund. Garmin gibt EKGs über die Personal API nicht heraus.
+
 **Export:** Der Knopf „Export“ lädt alle Daten eines Kontos als eine Datei herunter. Mit Passwort entsteht ein mit AES-256 verschlüsseltes ZIP, ohne Passwort eine lesbare SQLite-Datei.
 
 **Zustand:** Der Link „Datenbank“ zeigt Dateigröße, Wachstum, Zeitraum und Anzahl der Werte je Messreihe. „Prüfen“ sucht nach Schäden und misst, wie viel Platz das Aufräumen freigibt. „Aufräumen“ führt `VACUUM` aus. Nötig ist das selten, [Messwerte](docs/architektur.md#wartung) stehen in der Architektur.
@@ -284,6 +287,7 @@ Lesen geht auch, während die Anwendung läuft.
 - Bei Google fragt sie nur Leserechte an. Ein Garmin-Schlüssel kennt keine Abstufung, die Anwendung liest damit nur.
 - Importierte Dateien liest der Collector direkt ein und speichert sie nicht.
 - GPS-Strecken zeigen zum Beispiel, wo du wohnst. Sie liegen mit Koordinaten in der Datenbank, im Export und in den Sicherungen. Die Ansicht im Browser bekommt nur Abstände zum Start und lädt keine Karte.
+- EKGs liegen mit der ganzen Kurve in der Datenbank, im Export und in den Sicherungen.
 - Trainings von Garmin enthalten im Original-JSON die Koordinaten des Startpunkts.
 - Den Datenordner darf nur dein Benutzerkonto lesen. Die Datenbanken sind **nicht verschlüsselt**, Google-Tokens und Garmin-Schlüssel schon.
 - Ein Kontozugang sieht nur das eigene Konto, der Verwalter alle.

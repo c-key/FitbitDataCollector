@@ -75,7 +75,7 @@ Zwischen zwei Datenanfragen an Garmin liegen mindestens 0,3 Sekunden. Für Googl
 
 Google und Garmin speichern in dasselbe Schema. Der Adapter übersetzt beim Abruf: Schritte heißen in jeder Datenbank `steps`, Gewicht steht immer in Kilogramm. Diagramme, Export, SQL-Abfragen und die Android-App müssen die Quelle deshalb nicht kennen. Ein Test prüft, dass gemeinsame Messreihen in beiden Katalogen Bezeichnung, Einheit und Zusammenfassung teilen.
 
-Schlaf und Training liegen zusätzlich im Original-JSON in `record`. Dieses JSON sieht je Quelle anders aus, `IRecordReader` übersetzt es beim Lesen. So geht nichts verloren, und ein Fehler in der Übersetzung lässt sich ohne neuen Abruf beheben.
+Schlaf, Training und EKG liegen zusätzlich im Original-JSON in `record`. Dieses JSON sieht je Quelle anders aus, `IRecordReader` übersetzt es beim Lesen. So geht nichts verloren, und ein Fehler in der Übersetzung lässt sich ohne neuen Abruf beheben.
 
 ### GPS-Strecken
 
@@ -84,6 +84,12 @@ Google liefert TCX, Garmin ein ZIP mit einer FIT-Datei. `FitFile` liest daraus Z
 Strecken kommen nach der Historie, höchstens 50 je Lauf. Eine unlesbare Datei meldet der Lauf als Fehler und macht mit der nächsten weiter.
 
 `TrackShape` rechnet die Koordinaten in Meter vom Startpunkt um und dünnt auf höchstens 1.500 Punkte aus. Nur das bekommt die Ansicht im Browser. Die Koordinaten enthält erst der Download als TCX.
+
+### EKG
+
+Google liefert Messwerte, Takt und Teiler. `IRecordReader` rechnet daraus beim Lesen Millivolt, der Browser zeichnet die Kurve. Fehlt eine der drei Angaben, zeigt der Bericht keine Kurve.
+
+Nennt Google bei einem EKG keinen Zeitversatz oder 0, nimmt der Collector seine eigene Zeitzone. Eine Aufnahme, die tatsächlich in der Zeitzone UTC entstand, bekommt dadurch eine falsche Ortszeit.
 
 ### Quelle je Wert
 

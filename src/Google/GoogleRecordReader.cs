@@ -53,8 +53,41 @@ public sealed class GoogleRecordReader : IRecordReader
             Number(exercise, "metricsSummary.averageHeartRateBeatsPerMinute"));
     }
 
+    public Electrocardiogram? ReadElectrocardiogram(StoredRecord stored)
+    {
+        using var json = JsonDocument.Parse(stored.Json);
+        if (Find(json.RootElement, "electrocardiogram") is not { } ecg)
+        {
+            return null;
+        }
+
+        // Ohne Takt oder Teiler sind die Rohwerte keine Kurve in Millivolt über Sekunden.
+        var hertz = (int)(Number(ecg, "samplingFrequencyHertz") ?? 0);
+        var divisor = Number(ecg, "millivoltsScalingFactor") ?? 0;
+        var isUsable = hertz > 0 && divisor > 0 && Find(ecg, "waveformSamples") is { ValueKind: JsonValueKind.Array };
+        return new Electrocardiogram(
+            stored.LocalStart,
+            ReadResult(Text(ecg, "resultClassification")),
+            Number(ecg, "beatsPerMinuteAvg"),
+            Text(ecg, "medicalDeviceInfo.deviceModel"),
+            isUsable ? hertz : 0,
+            isUsable ? [.. ecg.GetProperty("waveformSamples").EnumerateArray().Select(v => Math.Round(v.GetDouble() / divisor, 4))] : []);
+    }
+
     private static DateTime? LocalTime(JsonElement element, string timePath, string offsetPath) =>
         LocalTimestamp(element, timePath, offsetPath)?.DateTime;
+
+    private static EcgResult ReadResult(string? classification) => classification switch
+    {
+        "NORMAL_SINUS_RHYTHM" => EcgResult.SinusRhythm,
+        "ATRIAL_FIBRILLATION" => EcgResult.AtrialFibrillation,
+        "INCONCLUSIVE" => EcgResult.Inconclusive,
+        "INCONCLUSIVE_HIGH_HEART_RATE" => EcgResult.HighHeartRate,
+        "INCONCLUSIVE_LOW_HEART_RATE" => EcgResult.LowHeartRate,
+        "UNREADABLE" => EcgResult.Unreadable,
+        "NOT_ANALYZED" => EcgResult.NotAnalyzed,
+        _ => EcgResult.Unknown,
+    };
 
     private static SleepStageKind ReadKind(string? type) => type switch
     {

@@ -334,7 +334,7 @@ Google liefert 147 Messreihen, Garmin 242. Dazu kommen Messreihen aus importiert
 | `pregnancy_week` | Schwangerschaftswoche | Woche |  | `menstrual-cycle` |
 | `baby_movements` | Kindsbewegungen | Anzahl |  | `menstrual-cycle` |
 
-Ohne eigene Messreihe, aber im Original-JSON in `record`: `irregular-rhythm-notification` von Google, die Schlafphasen mit Uhrzeit von Google selten genutzte Felder der Trainings und die Einträge zum Zyklus von Garmin (Phase, Blutung, Symptome, Stimmung, Sexualität, Notizen).
+Ohne eigene Messreihe, aber im Original-JSON in `record`: Kurve, Einordnung und Gerät der EKGs (`electrocardiogram`, die Oberfläche zeigt sie als Bericht), `irregular-rhythm-notification` von Google, die Schlafphasen mit Uhrzeit von Google selten genutzte Felder der Trainings und die Einträge zum Zyklus von Garmin (Phase, Blutung, Symptome, Stimmung, Sexualität, Notizen).
 
 Zyklusdaten brauchen eine Anfrage je Tag. Sind der erste und der letzte Tag eines Abschnitts von 30 Tagen leer, lässt der Collector die Tage dazwischen aus. Beginnt und endet die Aufzeichnung innerhalb eines solchen Abschnitts, fehlt sie.
 
@@ -354,6 +354,7 @@ Geprüft gegen die maschinenlesbaren Beschreibungen beider Schnittstellen (Googl
 
 ### Garmin
 
+- EKG. Die Personal API bietet es nicht an.
 - Trainingsbereitschaft, Trainingsstatus, Endurance Score und Hill Score. Die Personal API bietet sie nicht an.
 - Uhrzeiten der Schlafphasen. Garmin nennt nur die Summe je Phase.
 - Ziele und eingestellte Pulszonen. Das sind Einstellungen, keine Messwerte.

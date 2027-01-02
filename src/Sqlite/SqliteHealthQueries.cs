@@ -12,6 +12,13 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
     /// <summary>Abschnitte der Tabelle five_minutes.</summary>
     private const int CondensedSeconds = 300;
 
+    private const string SelectRecord =
+        """
+        SELECT name, local_start, local_end, offset_min, json,
+               EXISTS (SELECT 1 FROM track WHERE exercise_name = name AND tcx IS NOT NULL)
+        FROM record WHERE data_type = $type
+        """;
+
     /// <summary>Breiten, die auf volle Minuten und Stunden fallen, damit Balken zur Achse passen.</summary>
     private static readonly int[] BucketWidths = [1, 5, 15, 60, 300, 900, 1800, 3600, 7200, 14_400];
 
@@ -86,17 +93,24 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
     {
         using var connection = database.Open();
         return connection.Query(
-            """
-            SELECT name, local_start, local_end, offset_min, json,
-                   EXISTS (SELECT 1 FROM track WHERE exercise_name = name AND tcx IS NOT NULL)
-            FROM record WHERE data_type = $type AND day >= $from AND day < $to
+            $"""
+            {SelectRecord} AND day >= $from AND day < $to
             ORDER BY local_start DESC LIMIT $limit
             """,
-            r => new StoredRecord(r.TextOrNull(0), r.GetInt64(1).ToLocalTime(), r.GetInt64(2).ToLocalTime(), r.GetInt32(3), r.GetString(4), r.GetBoolean(5)),
+            ReadRecord,
             ("$type", dataTypeId),
             ("$from", range.Start.ToText()),
             ("$to", range.End.ToText()),
             ("$limit", limit));
+    }
+
+    private static StoredRecord ReadRecord(SqliteDataReader r) =>
+        new(r.TextOrNull(0), r.GetInt64(1).ToLocalTime(), r.GetInt64(2).ToLocalTime(), r.GetInt32(3), r.GetString(4), r.GetBoolean(5));
+
+    public StoredRecord? GetRecord(string dataTypeId, string name)
+    {
+        using var connection = database.Open();
+        return connection.Query($"{SelectRecord} AND name = $name LIMIT 1", ReadRecord, ("$type", dataTypeId), ("$name", name)).FirstOrDefault();
     }
 
     public string? GetTrack(string exerciseName)

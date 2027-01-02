@@ -14,6 +14,7 @@ namespace HealthDataCollector.Web;
 internal static class DataEndpoints
 {
     private const int MaxRecords = 400;
+    private const string EcgTypeId = "electrocardiogram";
     private const int MaxNotes = 1000;
     private const int MaxTrackPoints = 1500;
     private static readonly DateOnly MinDay = new(2000, 1, 1);
@@ -37,6 +38,11 @@ internal static class DataEndpoints
         api.MapGet("/sleep", GetSleep);
         api.MapGet("/exercises", GetExercises);
         api.MapGet("/notes", GetNotes);
+        api.MapGet("/ecgs", GetElectrocardiograms);
+        api.MapGet("/ecg", (Account account, string name) => FindElectrocardiogram(account, name) is { } ecg
+            ? Results.Ok(new { Start = ToSeconds(ecg.Start), ecg.Result, ecg.AverageHeartRate, ecg.Device, ecg.Hertz, ecg.Millivolts })
+            : Results.NotFound());
+        api.MapGet("/ecg.csv", ExportElectrocardiogram);
         api.MapGet("/cycle", (Account account, TimeProvider time) =>
             new { Outlook = account.Cycle.Get(DateOnly.FromDateTime(time.GetLocalNow().DateTime)) });
         api.MapGet("/track/shape", GetTrackShape);
@@ -210,6 +216,34 @@ internal static class DataEndpoints
         {
             return Results.BadRequest(new { error = "Die gespeicherte Strecke ist nicht lesbar." });
         }
+    }
+
+    private static IResult GetElectrocardiograms(Account account, long from, long to) =>
+        !TryGetRange(from, to, out var range)
+            ? InvalidRange()
+            : Results.Ok(
+                from stored in account.Queries.GetRecords(EcgTypeId, range, MaxRecords)
+                let ecg = account.Records.ReadElectrocardiogram(stored)
+                where ecg is not null
+                select new { stored.Name, Start = ToSeconds(ecg.Start), ecg.Result, ecg.AverageHeartRate, ecg.Seconds });
+
+    private static Electrocardiogram? FindElectrocardiogram(Account account, string name) =>
+        account.Queries.GetRecord(EcgTypeId, name) is { } stored ? account.Records.ReadElectrocardiogram(stored) : null;
+
+    private static IResult ExportElectrocardiogram(Account account, string name)
+    {
+        if (FindElectrocardiogram(account, name) is not { Hertz: > 0 } ecg)
+        {
+            return Results.NotFound();
+        }
+
+        var csv = new StringBuilder("seconds,millivolts\n");
+        for (var i = 0; i < ecg.Millivolts.Count; i++)
+        {
+            csv.Append(CultureInfo.InvariantCulture, $"{Math.Round((double)i / ecg.Hertz, 4)},{ecg.Millivolts[i]}\n");
+        }
+
+        return Results.File(Encoding.UTF8.GetBytes(csv.ToString()), "text/csv", $"ekg_{ecg.Start:yyyy-MM-dd_HH-mm}.csv");
     }
 
     private static IResult Export(Account account, string metric, DateOnly from, DateOnly to, string? source)

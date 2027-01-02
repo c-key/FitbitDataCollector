@@ -5,12 +5,13 @@ Stand: 2. Januar 2027
 ## Noch zu prüfen
 
 1. **Abruf gegen die echte Google-API.** Garmin ist mit einem echten Konto bestätigt, Google noch nicht. Dafür braucht es ein [Cloud-Projekt](../README.md#google-einrichten) im Status „In production“. Bleibt die Anmeldung dort länger als 7 Tage bestehen? Feldnamen und Filter folgen der Google-Dokumentation, Abweichungen zeigt die Tabelle „Stand der Datentypen“ in der Oberfläche.
-2. **Scope `nutrition.readonly`.** Er steht in der Dokumentation, aber nicht in der maschinenlesbaren Beschreibung der API. Lehnt Google ihn ab, hilft `Google:ExcludedScopes`.
-3. **Takt der Daten.** Google nennt 1 Sekunde für den Puls, andere Quellen nennen 5 Sekunden. Die Spalte „Takt“ unter „Stand der Datentypen“ zeigt es nach dem ersten Abruf.
-4. **Dauer des ersten Abrufs.** Drei Jahre Puls im Sekundentakt sind etwa 10.000 Anfragen. Bei 1 Sekunde je Anfrage dauert das rund 3 Stunden. Ein Abbruch ist unschädlich, der nächste Lauf macht weiter.
-5. **Datentypen in Beta.** Google kann sie ändern, Liste in [architektur.md](architektur.md#datentypen-in-beta).
-6. **Zoom mit zwei Fingern auf einem echten Handy.** Getestet nur mit nachgestellten Berührungen im Browser.
-7. **Windows-Aufgabenplanung und ein echtes NAS.** Nicht getestet. Das Image baut für die Architektur des Rechners, auf dem es gebaut wird.
+2. **EKG von Google.** Stimmen Uhrzeit, Einordnung, Puls und Kurve mit der Fitbit-App überein? Zu prüfen ist auch, ob ein Ausdruck in Originalgröße auf A4 quer den Maßstab trifft (ein großes Kästchen misst 5 mm).
+3. **Scope `nutrition.readonly`.** Er steht in der Dokumentation, aber nicht in der maschinenlesbaren Beschreibung der API. Lehnt Google ihn ab, hilft `Google:ExcludedScopes`.
+4. **Takt der Daten.** Google nennt 1 Sekunde für den Puls, andere Quellen nennen 5 Sekunden. Die Spalte „Takt“ unter „Stand der Datentypen“ zeigt es nach dem ersten Abruf.
+5. **Dauer des ersten Abrufs.** Drei Jahre Puls im Sekundentakt sind etwa 10.000 Anfragen. Bei 1 Sekunde je Anfrage dauert das rund 3 Stunden. Ein Abbruch ist unschädlich, der nächste Lauf macht weiter.
+6. **Datentypen in Beta.** Google kann sie ändern, Liste in [architektur.md](architektur.md#datentypen-in-beta).
+7. **Zoom mit zwei Fingern auf einem echten Handy.** Getestet nur mit nachgestellten Berührungen im Browser.
+8. **Windows-Aufgabenplanung und ein echtes NAS.** Nicht getestet. Das Image baut für die Architektur des Rechners, auf dem es gebaut wird.
 
 ## Bekannte Grenzen
 

@@ -35,6 +35,9 @@ public sealed class GarminRecordReader : IRecordReader
         };
     }
 
+    /// <summary>Die Personal API bietet keine EKGs an.</summary>
+    public Electrocardiogram? ReadElectrocardiogram(StoredRecord stored) => null;
+
     public ExerciseSession? ReadExercise(StoredRecord stored)
     {
         ArgumentNullException.ThrowIfNull(stored);

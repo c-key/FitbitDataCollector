@@ -29,6 +29,9 @@ public class DemoHealthSourceTests
         Assert.Equal(new DateOnly(2026, 2, 15), first.Single(m => m.Metric.Key == "steps").FirstDay);
         Assert.NotEmpty(queries.GetRecords("sleep", new DayRange(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 15)), 100));
         var run = queries.GetRecords("exercise", new DayRange(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 15)), 1).Single();
+        var ecg = queries.GetRecords("electrocardiogram", new DayRange(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 15)), 1).Single();
+        Assert.Equal(30, new GoogleRecordReader().ReadElectrocardiogram(queries.GetRecord("electrocardiogram", ecg.Name!)!)!.Seconds);
+        Assert.Null(queries.GetRecord("sleep", ecg.Name!));
         Assert.Equal(541, TcxDocument.Read(queries.GetTrack(run.Name!)!).Count);
     }
 }
