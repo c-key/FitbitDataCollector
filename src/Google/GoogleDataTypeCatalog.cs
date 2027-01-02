@@ -143,7 +143,8 @@ internal static class GoogleDataTypeCatalog
 
         new("electrocardiogram", "electrocardiogram", Vitals, EcgScope, PointKind.Electrocardiogram,
             [Avg("ecg_heart_rate", "Puls im EKG", "bpm", "beatsPerMinuteAvg")]) { Mode = FetchMode.List, ChunkDays = 3650, PageSize = 100 },
-        Interval("irregular-rhythm-notification", "irregularRhythmNotification", Vitals, RhythmScope)
+        Interval("irregular-rhythm-notification", "irregularRhythmNotification", Vitals, RhythmScope,
+            Metric("irregular_rhythm_alerts", "Hinweise auf unregelmäßigen Herzrhythmus", "Anzahl", Aggregation.Sum, _ => 1))
             with { Mode = FetchMode.List, ChunkDays = 90 },
         Interval("heart-rate-notification", "heartRateNotification", Vitals, MeasurementScope,
             Avg("heart_rate_alert", "Pulswarnung", "bpm", "triggerValueBeatsPerMinute"),

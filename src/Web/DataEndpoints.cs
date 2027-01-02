@@ -39,6 +39,7 @@ internal static class DataEndpoints
         api.MapGet("/exercises", GetExercises);
         api.MapGet("/notes", GetNotes);
         api.MapGet("/ecgs", GetElectrocardiograms);
+        api.MapGet("/rhythm", GetRhythmNotifications);
         api.MapGet("/ecg", (Account account, string name) => FindElectrocardiogram(account, name) is { } ecg
             ? Results.Ok(new { Start = ToSeconds(ecg.Start), ecg.Result, ecg.AverageHeartRate, ecg.Device, ecg.Hertz, ecg.Millivolts })
             : Results.NotFound());
@@ -226,6 +227,23 @@ internal static class DataEndpoints
                 let ecg = account.Records.ReadElectrocardiogram(stored)
                 where ecg is not null
                 select new { stored.Name, Start = ToSeconds(ecg.Start), ecg.Result, ecg.AverageHeartRate, ecg.Seconds });
+
+    private static IResult GetRhythmNotifications(Account account, long from, long to) =>
+        !TryGetRange(from, to, out var range)
+            ? InvalidRange()
+            : Results.Ok(
+                from stored in account.Queries.GetRecords("irregular-rhythm-notification", range, MaxRecords)
+                let found = account.Records.ReadRhythmNotification(stored)
+                where found is not null
+                select new
+                {
+                    Start = ToSeconds(found.Start),
+                    End = ToSeconds(found.End),
+                    found.Windows,
+                    found.LowestHeartRate,
+                    found.HighestHeartRate,
+                    found.Device,
+                });
 
     private static Electrocardiogram? FindElectrocardiogram(Account account, string name) =>
         account.Queries.GetRecord(EcgTypeId, name) is { } stored ? account.Records.ReadElectrocardiogram(stored) : null;

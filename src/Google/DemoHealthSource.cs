@@ -18,7 +18,7 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
     [
         "daily-resting-heart-rate", "daily-heart-rate-variability", "daily-oxygen-saturation", "daily-respiratory-rate",
         "total-calories", "sleep", "exercise", "weight", "steps", "distance", "active-zone-minutes", "heart-rate",
-        "electrocardiogram",
+        "electrocardiogram", "irregular-rhythm-notification",
     ];
 
     public IReadOnlyList<DataType> DataTypes { get; } = [.. GoogleDataTypeCatalog.All.Select(t => t.ToDomain())];
@@ -83,6 +83,7 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
             "sleep" => [CreateSleep(start, load)],
             "exercise" => active ? [CreateExercise(start, load)] : [],
             "electrocardiogram" => day.DayNumber % 7 == 0 ? [CreateElectrocardiogram(start, load, noise)] : [],
+            "irregular-rhythm-notification" => day.DayNumber % 14 == 0 ? [CreateRhythmNotification(start, noise)] : [],
             _ => Enumerable.Range(0, 1440).SelectMany(minute => CreateMinute(typeId, start, minute, active, noise)),
         };
 
@@ -151,6 +152,29 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
                 millivoltsScalingFactor = Divisor,
                 leadNumber = 1,
                 waveformSamples = samples,
+                medicalDeviceInfo = new { deviceModel = "Erfundene Uhr" },
+            },
+        });
+    }
+
+    private static DataPoint CreateRhythmNotification(DateTime day, Random noise)
+    {
+        var start = day.AddHours(2);
+        return Parse("irregular-rhythm-notification", new
+        {
+            name = $"users/me/dataTypes/irregular-rhythm-notification/dataPoints/demo-{day:yyyyMMdd}",
+            irregularRhythmNotification = new
+            {
+                interval = new { startTime = Utc(start), startUtcOffset = "3600s", endTime = Utc(start.AddMinutes(75)), endUtcOffset = "3600s" },
+                alertWindows = Enumerable.Range(0, 5).Select(i => new
+                {
+                    startTime = Utc(start.AddMinutes(15 * i)),
+                    startUtcOffset = "3600s",
+                    endTime = Utc(start.AddMinutes(15 * (i + 1))),
+                    endUtcOffset = "3600s",
+                    positive = true,
+                    heartBeats = Enumerable.Range(0, 20).Select(_ => new { beatsPerMinute = noise.Next(55, 125) }),
+                }),
                 medicalDeviceInfo = new { deviceModel = "Erfundene Uhr" },
             },
         });

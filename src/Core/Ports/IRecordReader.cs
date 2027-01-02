@@ -11,4 +11,7 @@ public interface IRecordReader
 
     /// <returns>null, wenn die Quelle keine EKGs liefert.</returns>
     Electrocardiogram? ReadElectrocardiogram(StoredRecord stored);
+
+    /// <returns>null, wenn die Quelle keine Hinweise auf unregelmäßigen Herzrhythmus liefert.</returns>
+    RhythmNotification? ReadRhythmNotification(StoredRecord stored);
 }

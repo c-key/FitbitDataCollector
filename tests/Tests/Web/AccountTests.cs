@@ -131,6 +131,21 @@ public class AccountTests
     }
 
     [Fact]
+    public async Task Irregular_rhythm_is_listed()
+    {
+        await using var app = CollectorApp.Local(("Collector:Demo", "true"), ("Collector:HistoryStart", DateTime.Now.AddDays(-16).ToString("yyyy-MM-dd", null)));
+        using var browser = app.CreateBrowser();
+        await WaitForMetricAsync(browser, "demo-1", "irregular_rhythm_alerts");
+
+        var list = await browser.GetFromJsonAsync<JsonElement>($"/api/accounts/demo-1/rhythm?from=0&to={DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds()}", Token);
+        var found = list.EnumerateArray().First();
+
+        Assert.Equal(5, found.GetProperty("windows").GetInt32());
+        Assert.Equal(75 * 60, found.GetProperty("end").GetInt64() - found.GetProperty("start").GetInt64());
+        Assert.InRange(found.GetProperty("lowestHeartRate").GetDouble(), 55, found.GetProperty("highestHeartRate").GetDouble());
+    }
+
+    [Fact]
     public async Task Ecg_is_listed_and_available_as_curve_and_csv()
     {
         await using var app = CollectorApp.Local(("Collector:Demo", "true"), ("Collector:HistoryStart", DateTime.Now.AddDays(-9).ToString("yyyy-MM-dd", null)));
@@ -157,6 +172,7 @@ public class AccountTests
     [InlineData("series?metric=steps&from=-5&to=5")]
     [InlineData("sleep?from=0&to=99999999999999")]
     [InlineData("ecgs?from=10&to=5")]
+    [InlineData("rhythm?from=10&to=5")]
     [InlineData("exercises?from=0&to=9223372036854775807")]
     public async Task Invalid_ranges_are_refused(string path)
     {

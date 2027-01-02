@@ -257,11 +257,12 @@ async function loadData() {
     ? metric.sources.map(({ source }) => ({ metric, source }))
     : [{ metric }]));
   const points = Math.min(Math.max(Math.round(byId('charts').clientWidth / 2), 200), 1200);
-  const [cycle, sleep, exercises, ecgs, notes, ...series] = await Promise.all([
+  const [cycle, sleep, exercises, ecgs, rhythm, notes, ...series] = await Promise.all([
     request(accountPath('cycle')),
     request(accountPath(`sleep?from=${from}&to=${to}`)),
     request(accountPath(`exercises?from=${from}&to=${to}`)),
     request(accountPath(`ecgs?from=${from}&to=${to}`)),
+    request(accountPath(`rhythm?from=${from}&to=${to}`)),
     request(accountPath(`notes?from=${from}&to=${to}`)),
     ...wanted.map(async ({ metric, source }) => ({
       ...await request(accountPath(`series?metric=${encodeURIComponent(metric.key)}&from=${from}&to=${to}&points=${points}${sourceQuery(source)}`)),
@@ -279,6 +280,7 @@ async function loadData() {
   renderSleep(byId('sleep'), sleep);
   renderExercises(exercises);
   renderElectrocardiograms(ecgs);
+  renderRhythm(rhythm);
   renderNotes(notes);
   renderCycle(cycle.outlook);
 }
@@ -363,6 +365,17 @@ function renderElectrocardiograms(ecgs) {
     element('td', {}, ecg.name
       ? element('a', { href: `/ecg.html?account=${encodeURIComponent(state.account)}&name=${encodeURIComponent(ecg.name)}`, textContent: 'Ansehen' })
       : ''))));
+}
+
+function renderRhythm(notifications) {
+  const cell = (text, className = '') => element('td', { className, textContent: text });
+  byId('rhythm-panel').hidden = notifications.length === 0;
+  byId('rhythm').replaceChildren(...notifications.map(found => element('tr', {},
+    cell(dateTime(found.start)),
+    cell(dateTime(found.end)),
+    cell(found.windows || '', 'number'),
+    cell(found.lowestHeartRate == null ? '' : `${number(found.lowestHeartRate)} bis ${number(found.highestHeartRate)} bpm`, 'number'),
+    cell(found.device ?? ''))));
 }
 
 function renderNotes(notes) {

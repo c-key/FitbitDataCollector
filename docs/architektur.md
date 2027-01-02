@@ -75,7 +75,7 @@ Zwischen zwei Datenanfragen an Garmin liegen mindestens 0,3 Sekunden. Für Googl
 
 Google und Garmin speichern in dasselbe Schema. Der Adapter übersetzt beim Abruf: Schritte heißen in jeder Datenbank `steps`, Gewicht steht immer in Kilogramm. Diagramme, Export, SQL-Abfragen und die Android-App müssen die Quelle deshalb nicht kennen. Ein Test prüft, dass gemeinsame Messreihen in beiden Katalogen Bezeichnung, Einheit und Zusammenfassung teilen.
 
-Schlaf, Training und EKG liegen zusätzlich im Original-JSON in `record`. Dieses JSON sieht je Quelle anders aus, `IRecordReader` übersetzt es beim Lesen. So geht nichts verloren, und ein Fehler in der Übersetzung lässt sich ohne neuen Abruf beheben.
+Schlaf, Training, EKG und Hinweise auf unregelmäßigen Herzrhythmus liegen zusätzlich im Original-JSON in `record`. Dieses JSON sieht je Quelle anders aus, `IRecordReader` übersetzt es beim Lesen. So geht nichts verloren, und ein Fehler in der Übersetzung lässt sich ohne neuen Abruf beheben.
 
 ### GPS-Strecken
 
@@ -262,6 +262,7 @@ Gespeichert ist die Ortszeit in Sekunden plus Abstand zu UTC. „Schlaf am Diens
 | Kopierter Datenordner | Tokens sind verschlüsselt, unter Windows gebunden an das Benutzerkonto (DPAPI). Im Container liegt der Schlüssel in einem eigenen Volume |
 | Andere Benutzer am Rechner | Dateirechte nur für das eigene Konto |
 | Manipulierte Pakete | Lockfiles, NuGet-Audit, feste Action-Commits, Dependabot |
+| Unsicherer eigener Code | CodeQL für C#, Kotlin, JavaScript und die Workflows, OWASP ZAP |
 | Zugangsdaten im Repo | `.gitignore` und gitleaks in der CI |
 
 Nicht abgedeckt: Schadsoftware unter deinem eigenen Benutzerkonto und ein gestohlenes Gerät ohne Festplattenverschlüsselung. Gegen Letzteres hilft BitLocker oder LUKS.
@@ -275,6 +276,10 @@ Nicht abgedeckt: Schadsoftware unter deinem eigenen Benutzerkonto und ein gestoh
 - `android/src/test`: Lesen der Datei, Übersetzung in Einträge für Health Connect und Ablauf des Imports.
 
 Mocks gibt es nur für die eigenen Ports, nicht für SQLite oder `HttpClient`.
+
+### CodeQL
+
+`codeql.yml` sucht bei jedem Push auf `main`, bei Pull Requests und montags nach Sicherheitslücken im eigenen Code. Funde stehen auf GitHub unter „Security“, „Code scanning“ und sind nur mit Schreibrecht am Repo sichtbar. Für öffentliche Repos ist das kostenlos. Das „Default setup“ von GitHub muss ausgeschaltet bleiben, sonst lehnt GitHub die Ergebnisse dieses Workflows ab.
 
 ### Wöchentliche Prüfungen
 

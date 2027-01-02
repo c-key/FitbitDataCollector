@@ -74,6 +74,28 @@ public sealed class GoogleRecordReader : IRecordReader
             isUsable ? [.. ecg.GetProperty("waveformSamples").EnumerateArray().Select(v => Math.Round(v.GetDouble() / divisor, 4))] : []);
     }
 
+    public RhythmNotification? ReadRhythmNotification(StoredRecord stored)
+    {
+        using var json = JsonDocument.Parse(stored.Json);
+        if (Find(json.RootElement, "irregularRhythmNotification") is not { } notification)
+        {
+            return null;
+        }
+
+        var windows = Items(notification, "alertWindows").Where(w => Find(w, "positive") is not { ValueKind: JsonValueKind.False }).ToList();
+        var heartRates = windows.SelectMany(w => Items(w, "heartBeats")).Select(b => Number(b, "beatsPerMinute")).ToList();
+        return new RhythmNotification(
+            stored.LocalStart,
+            stored.LocalEnd,
+            windows.Count,
+            heartRates.Min(),
+            heartRates.Max(),
+            Text(notification, "medicalDeviceInfo.deviceModel"));
+    }
+
+    private static JsonElement.ArrayEnumerator Items(JsonElement element, string path) =>
+        Find(element, path) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : default;
+
     private static DateTime? LocalTime(JsonElement element, string timePath, string offsetPath) =>
         LocalTimestamp(element, timePath, offsetPath)?.DateTime;
 

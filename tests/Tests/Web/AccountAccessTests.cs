@@ -51,6 +51,7 @@ public sealed class AccountAccessTests : IAsyncLifetime
     [InlineData("GET", "exercises?from=0&to=100")]
     [InlineData("GET", "track?name=x")]
     [InlineData("GET", "ecgs?from=0&to=100")]
+    [InlineData("GET", "rhythm?from=0&to=100")]
     [InlineData("GET", "ecg?name=x")]
     [InlineData("GET", "ecg.csv?name=x")]
     [InlineData("GET", "track/shape?name=x")]
