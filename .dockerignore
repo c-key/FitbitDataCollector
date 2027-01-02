@@ -3,6 +3,8 @@
 !Directory.Build.props
 !Directory.Packages.props
 !.editorconfig
+!LICENSE
+!THIRD-PARTY-NOTICES.txt
 !src
 **/bin
 **/obj

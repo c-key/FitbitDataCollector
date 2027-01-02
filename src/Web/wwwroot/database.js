@@ -51,6 +51,7 @@ async function load() {
     facts.push(['Frei auf dem Laufwerk', size(state.diskFreeBytes)]);
   }
 
+  facts.push(['Version des Collectors', state.version]);
   byId('facts').replaceChildren(...facts.flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
   const hints = state.hints.length > 0 ? state.hints : ['Nichts zu tun.'];
   byId('hints').replaceChildren(...hints.map(hint => element('li', hint)));

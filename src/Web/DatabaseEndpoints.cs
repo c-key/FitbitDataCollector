@@ -7,6 +7,7 @@ namespace HealthDataCollector.Web;
 internal static class DatabaseEndpoints
 {
     private const long Megabyte = 1024 * 1024;
+    private static readonly string? Version = typeof(DatabaseEndpoints).Assembly.GetName().Version?.ToString(3);
 
     public static void MapDatabase(this IEndpointRouteBuilder app)
     {
@@ -15,7 +16,7 @@ internal static class DatabaseEndpoints
         {
             var state = account.Maintenance.Inspect();
             var diskFree = account.FreeDiskBytes;
-            return new { state.Bytes, state.UnusedBytes, state.Sessions, state.Metrics, DiskFreeBytes = diskFree, Hints = Hints(state, diskFree) };
+            return new { state.Bytes, state.UnusedBytes, state.Sessions, state.Metrics, DiskFreeBytes = diskFree, Version, Hints = Hints(state, diskFree) };
         });
         api.MapPost("/check", (Account account) => Exclusive(account, () =>
         {

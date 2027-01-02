@@ -1,0 +1,113 @@
+name: Release
+
+# Ein Tag baut alles und legt einen Entwurf an, den nur Leute mit Schreibrecht sehen. Erst „Publish release“ macht ihn öffentlich
+# und lädt danach das Docker-Image hoch. Ohne Tag baut der Workflow nur zur Probe.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: [.github/workflows/release.yml, CHANGELOG.md, Directory.Build.props, Dockerfile, '**/packages.lock.json']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+
+env:
+  IMAGE: ghcr.io/c-key/health-data-collector
+
+jobs:
+  windows:
+    name: Windows
+    if: github.event_name != 'release'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Version und Änderungen lesen
+        id: version
+        run: |
+          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' Directory.Build.props)
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "::error::Der Tag $GITHUB_REF_NAME passt nicht zur Version $version in Directory.Build.props."
+            exit 1
+          fi
+          awk -v heading="## $version" '/^## /{ found = $0 == heading; next } found' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::In CHANGELOG.md fehlt der Abschnitt „## $version“."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { global-json-file: global.json }
+      - run: dotnet test
+      - run: dotnet publish src/Web --configuration Release --runtime win-x64 --self-contained --output publish/HealthDataCollector -p:RestoreLockedMode=true
+      - name: Packen
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: Compress-Archive publish/HealthDataCollector "HealthDataCollector-$env:VERSION-win-x64.zip"
+      - name: Gepacktes Programm starten
+        shell: pwsh
+        run: |
+          Expand-Archive HealthDataCollector-*.zip $env:RUNNER_TEMP/try
+          $folder = "$env:RUNNER_TEMP/try/HealthDataCollector"
+          $app = Start-Process "$folder/HealthDataCollector.exe" '--Collector:Demo=true' -WorkingDirectory $folder -PassThru
+          Invoke-WebRequest http://localhost:5080/healthz -MaximumRetryCount 20 -RetryIntervalSec 1
+          Invoke-WebRequest http://localhost:5080/app.js | Out-Null
+          Stop-Process $app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            HealthDataCollector-*.zip
+            compose.yaml
+            notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  container:
+    name: Container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker buildx create --use
+      - if: github.event_name != 'release'
+        run: docker buildx build --platform linux/amd64,linux/arm64 .
+      - if: github.event_name == 'release' && !github.event.release.prerelease
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          TOKEN: ${{ github.token }}
+        run: |
+          version=${TAG#v}
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --tag "$IMAGE:$version" --tag "$IMAGE:${version%%.*}" --tag "$IMAGE:latest" .
+
+  draft:
+    name: Draft
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: [windows, container]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: release }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md HealthDataCollector-*.zip compose.yaml

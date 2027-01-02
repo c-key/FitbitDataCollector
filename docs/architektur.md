@@ -298,3 +298,14 @@ dotnet tool restore
 cd tests/Tests
 dotnet stryker --project HealthDataCollector.Core.csproj --test-case-filter "FullyQualifiedName!~.Web."
 ```
+
+## Release
+
+`release.yml` baut das Programm für Windows samt .NET, startet es aus dem gepackten ZIP und baut das Docker-Image für x64 und ARM64.
+
+1. Version in `Directory.Build.props` setzen und in `CHANGELOG.md` einen Abschnitt `## <Version>` schreiben. Ein Push auf `main` baut dann alles zur Probe.
+2. Den Tag `v<Version>` pushen. Passt er nicht zur Version oder fehlt der Abschnitt, bricht der Workflow ab. Sonst entsteht auf GitHub ein Entwurf mit ZIP und `compose.yaml`, den nur Leute mit Schreibrecht sehen.
+3. Entwurf prüfen und „Publish release“ drücken. Erst danach lädt der Workflow das Image nach `ghcr.io/c-key/health-data-collector` hoch.
+4. Nur beim ersten Mal: Das neue Paket ist zunächst privat. In den Einstellungen des Pakets auf „Public“ stellen.
+
+Das Windows-Programm und das Image enthalten .NET. Nach einem Sicherheitsupdate von .NET braucht es deshalb eine neue Version des Collectors, auch ohne Änderung am Code. Gebaut wird mit der neuesten Version, die `global.json` erlaubt.

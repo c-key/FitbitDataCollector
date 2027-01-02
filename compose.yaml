@@ -1,7 +1,8 @@
 services:
   collector:
+    # Ohne „--build“ lädt Docker das fertige Image, mit „--build“ entsteht es aus dem Quellcode.
     build: .
-    image: health-data-collector
+    image: ghcr.io/c-key/health-data-collector:1
     restart: unless-stopped
     ports:
       # Nur auf dem Rechner selbst erreichbar. Zugriff aus dem Netz: siehe README.

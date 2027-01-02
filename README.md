@@ -32,7 +32,7 @@ Benötigt das [.NET SDK 10](https://dotnet.microsoft.com/download).
 dotnet run --project src/Web -- --Collector:Demo=true
 ```
 
-Dann <http://localhost:5080> öffnen. Der Demo-Modus zeigt erfundene Daten aus einem eigenen Ordner.
+Dann <http://localhost:5080> öffnen. Der Demo-Modus zeigt erfundene Daten aus einem eigenen Ordner. Mit dem [fertigen Programm](#installieren-unter-windows) geht es ohne SDK, der Befehl heißt dann `.\HealthDataCollector.exe --Collector:Demo=true`.
 
 ## Google einrichten
 
@@ -47,10 +47,10 @@ Beim Verbinden warnt Google vor einer ungeprüften App, weil Google dein Projekt
 
 Hast du schon vorher im Status „Testing“ verbunden, verbinde das Konto nach dem Umstellen einmal neu.
 
-Lehnt Google die Anmeldung mit `invalid_scope` ab, kannst du einzelne Scopes weglassen:
+Lehnt Google die Anmeldung mit `invalid_scope` ab, kannst du in den [Einstellungen](#einstellungen) einzelne Scopes weglassen:
 
-```powershell
-dotnet user-secrets set "Google:ExcludedScopes:0" "nutrition.readonly" --project src/Web
+```json
+"Google:ExcludedScopes:0": "nutrition.readonly"
 ```
 
 ## Garmin einrichten
@@ -67,32 +67,48 @@ Scheitert die Anmeldung, nennt die Meldung den Schritt und den Grund, zum Beispi
 
 Ein Konto ruft nur eine Quelle ab. Wer Fitbit und Garmin nutzt, legt zwei Konten an. Werte aus Apps kommen per [Import](#dateien-importieren) dazu.
 
-## Starten unter Windows
+## Installieren unter Windows
 
-Client-ID und Client-Secret braucht nur Google. Für Garmin reicht der letzte Befehl.
+Version 1.0.0 ist noch nicht veröffentlicht. Bis dahin geht nur der [Start aus dem Quellcode](#starten-aus-dem-quellcode).
 
-```powershell
-dotnet user-secrets set "Google:ClientId" "<Client-ID>" --project src/Web
-```
+1. Unter [Releases](https://github.com/c-key/HealthDataCollector/releases) die Datei `HealthDataCollector-<Version>-win-x64.zip` laden und nach `$HOME` entpacken. Der Ordner `HealthDataCollector` enthält alles, .NET musst du nicht installieren.
+2. Nur für Google: Client-ID und Client-Secret eintragen, siehe [Einstellungen](#einstellungen).
+3. `HealthDataCollector.exe` starten und <http://localhost:5080> öffnen. Ein Konto anlegen und verbinden.
 
-```powershell
-dotnet user-secrets set "Google:ClientSecret" "<Client-Secret>" --project src/Web
-```
+Das Programm ist nicht signiert, deshalb warnt Windows beim ersten Start. Über „Weitere Informationen“ geht es weiter. Ob der Download unverändert ist, zeigt `Get-FileHash`: GitHub nennt den SHA-256-Wert neben der Datei.
 
-```powershell
-dotnet run --project src/Web
-```
-
-Auf <http://localhost:5080> ein Konto anlegen und verbinden. Danach ruft die Anwendung jede Stunde ab, solange sie läuft.
-
-Für den Start mit der Anmeldung an Windows das Programm veröffentlichen und eine Aufgabe anlegen (die Aufgabe ist noch nicht getestet):
-
-```powershell
-dotnet publish src/Web -c Release -o "$HOME\HealthDataCollector"
-```
+Solange das Fenster offen ist, ruft die Anwendung jede Stunde ab. Für den Start mit der Anmeldung an Windows eine Aufgabe anlegen (noch nicht getestet):
 
 ```powershell
 Register-ScheduledTask -TaskName "Health Data Collector" -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Action (New-ScheduledTaskAction -Execute "$HOME\HealthDataCollector\HealthDataCollector.exe" -WorkingDirectory "$HOME\HealthDataCollector") -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0)
+```
+
+**Aktualisieren:** Programm beenden, den Ordner `HealthDataCollector` löschen und die neue Version an dieselbe Stelle entpacken. Daten und Einstellungen liegen woanders und bleiben erhalten. Sichere vorher trotzdem den Datenordner `%LOCALAPPDATA%\HealthDataCollector`. Welche Version läuft, steht auf der Seite „Datenbank“. Aktualisiere auch, wenn du keine neue Funktion brauchst: Das Programm enthält .NET, und Sicherheitsupdates dafür kommen nur mit einer neuen Version.
+
+## Einstellungen
+
+Eigene Einstellungen gehören nicht in die `appsettings.json` neben dem Programm, die überschreibt jede Aktualisierung. Lege sie in `%APPDATA%\Microsoft\UserSecrets\health-data-collector\secrets.json` ab:
+
+```powershell
+$f = "$env:APPDATA\Microsoft\UserSecrets\health-data-collector\secrets.json"; if (!(Test-Path $f)) { New-Item $f -Force -Value "{}" }; notepad $f
+```
+
+```json
+{
+  "Google:ClientId": "<Client-ID>",
+  "Google:ClientSecret": "<Client-Secret>",
+  "Collector:Backup:Directory": "D:\\Sicherung\\Health"
+}
+```
+
+Die Datei ist nicht verschlüsselt. Mögliche Namen stehen in [appsettings.json](src/Web/appsettings.json), Ebenen trennt ein Doppelpunkt. Änderungen gelten nach einem Neustart. Mit dem .NET SDK geht es auch per Befehl, `dotnet user-secrets set … --project src/Web` schreibt in dieselbe Datei.
+
+## Starten aus dem Quellcode
+
+Benötigt das [.NET SDK 10](https://dotnet.microsoft.com/download).
+
+```powershell
+dotnet run --project src/Web
 ```
 
 ## Starten mit Docker
@@ -110,7 +126,13 @@ Alle drei Dateien müssen vorhanden sein. Wer nur Garmin nutzt, schreibt in die 
 Der Container läuft als Benutzer 1654 und muss die Dateien lesen können. Unter Linux reicht `chmod 644` auf die Dateien.
 
 ```powershell
-docker compose up -d --build
+docker compose up -d
+```
+
+Das lädt das fertige Image für x64 und ARM64. Solange Version 1.0.0 nicht veröffentlicht ist, `--build` anhängen. Die `compose.yaml` liegt auch bei jedem [Release](https://github.com/c-key/HealthDataCollector/releases). Auch später baut `--build` aus dem Quellcode. Aktualisieren:
+
+```powershell
+docker compose pull; docker compose up -d
 ```
 
 Der Port ist nur auf dem Docker-Rechner selbst offen. Läuft der Container auf einem NAS, gibt es zwei Wege dorthin:
@@ -300,10 +322,10 @@ Lesen geht auch, während die Anwendung läuft.
 
 ## Sichern und wiederherstellen
 
-Mit `Collector:Backup:Directory` sichert der Collector jedes Konto alle 7 Tage in einen eigenen Unterordner und behält die letzten 4 Kopien:
+Mit `Collector:Backup:Directory` in den [Einstellungen](#einstellungen) sichert der Collector jedes Konto alle 7 Tage in einen eigenen Unterordner und behält die letzten 4 Kopien:
 
-```powershell
-dotnet user-secrets set "Collector:Backup:Directory" "D:\Sicherung\Health" --project src/Web
+```json
+"Collector:Backup:Directory": "D:\\Sicherung\\Health"
 ```
 
 „Jetzt sichern“ auf der Seite „Datenbank“ legt sofort eine Kopie an. Je Tag gibt es eine.
@@ -328,9 +350,9 @@ Ohne automatische Sicherung: Anwendung beenden und den Datenordner kopieren. Feh
 dotnet test
 ```
 
-Aufbau und Entscheidungen stehen in [docs/architektur.md](docs/architektur.md).
+Aufbau und Entscheidungen stehen in [docs/architektur.md](docs/architektur.md), die Schritte für ein Release [ebenfalls dort](docs/architektur.md#release).
 
 ## Lizenz
 
-[MIT](LICENSE). Die Diagramme zeichnet [uPlot](https://github.com/leeoniya/uPlot), ebenfalls MIT.
+[MIT](LICENSE). Die Diagramme zeichnet [uPlot](https://github.com/leeoniya/uPlot), ebenfalls MIT. Alle mitgelieferten Komponenten nennt [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 Die Idee stammt von [fitness-dashboard](https://github.com/jlai/fitness-dashboard).

@@ -95,6 +95,7 @@ public class DatabaseStorageTests
 
         Assert.True(state.GetProperty("bytes").GetInt64() > 0);
         Assert.True(state.GetProperty("diskFreeBytes").GetInt64() > 0);
+        Assert.Matches(@"^\d+\.\d+\.\d+$", state.GetProperty("version").GetString());
         var result = await check.Content.ReadFromJsonAsync<JsonElement>(Token);
         Assert.Equal(JsonValueKind.Null, result.GetProperty("problem").ValueKind);
         Assert.False(result.GetProperty("worthwhile").GetBoolean());

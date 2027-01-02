@@ -2,6 +2,16 @@
 
 Stand: 2. Januar 2027
 
+## Bis V1
+
+Alles für das Release ist vorbereitet, die [Schritte](architektur.md#release) fehlen noch. Vorgeschlagen ist, vorher diese Punkte mit echten Daten zu prüfen:
+
+- Google: Anmeldung, Abruf, EKG (Punkte 1 bis 3 unten)
+- Garmin: Werte, Uhrzeiten und GPS-Strecken im Vergleich mit der App
+- Import: je eine echte Datei aus openScale, MediLog und Periodical
+
+Danach den Absatz „Noch nicht mit echten Daten geprüft“ in `CHANGELOG.md` und den Absatz „Stand“ in `README.md` anpassen. Nach dem Veröffentlichen die beiden Hinweise „noch nicht veröffentlicht“ aus der `README.md` nehmen. Die Android-App kommt erst mit einem festen Signaturschlüssel ins Release.
+
 ## Noch zu prüfen
 
 1. **Abruf gegen die echte Google-API.** Garmin ist mit einem echten Konto bestätigt, Google noch nicht. Dafür braucht es ein [Cloud-Projekt](../README.md#google-einrichten) im Status „In production“. Bleibt die Anmeldung dort länger als 7 Tage bestehen? Feldnamen und Filter folgen der Google-Dokumentation, Abweichungen zeigt die Tabelle „Stand der Datentypen“ in der Oberfläche.

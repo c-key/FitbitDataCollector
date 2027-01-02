@@ -17,4 +17,15 @@
   <ItemGroup>
     <InternalsVisibleTo Include="HealthDataCollector.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../LICENSE;../../THIRD-PARTY-NOTICES.txt" Link="%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Wer .NET mit ausliefert, muss dessen Lizenztexte beilegen. -->
+  <Target Name="CopyRuntimeLicenses" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <RuntimeLicense Include="%(ResolvedRuntimePack.PackageDirectory)/*.txt" Exclude="%(ResolvedRuntimePack.PackageDirectory)/*ersions.txt;%(ResolvedRuntimePack.PackageDirectory)/useShared*.txt" Pack="%(ResolvedRuntimePack.FrameworkName)" />
+    </ItemGroup>
+    <Error Condition="'@(RuntimeLicense)' == ''" Text="Keine Lizenztexte von .NET gefunden." />
+    <Copy SourceFiles="@(RuntimeLicense)" DestinationFiles="@(RuntimeLicense->'$(PublishDir)licenses/%(Pack)/%(Filename)%(Extension)')" />
+  </Target>
 </Project>
