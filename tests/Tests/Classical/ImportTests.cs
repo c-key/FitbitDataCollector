@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using HealthDataCollector.Core.Domain;
@@ -77,6 +78,59 @@ public class ImportTests
         Assert.Empty(file.Notes);
     }
 
+    [Theory]
+    [InlineData("88.2", "20", 88.2)]
+    [InlineData("88.4", "20", 40.1)]
+    [InlineData("20", "20", 20)]
+    [InlineData("19.9", "20", 126.37)]
+    public void OpenScale_3_changes_the_unit_only_beyond_the_limits(string weight, string bmi, double kilograms) =>
+        Assert.Equal(kilograms, Value(Read($"DATE,TIME,WEIGHT,BMI\n2026-07-01,07:30:00,{weight},{bmi}\n"), "weight"));
+
+    [Fact]
+    public void OpenScale_3_takes_the_unit_from_the_middle_ratio()
+    {
+        var file = Read("DATE,TIME,WEIGHT,BMI\n2026-07-01,07:30:00,80,24\n2026-07-02,07:30:00,80,2.4\n2026-07-03,07:30:00,8,24\n");
+
+        Assert.Equal([80, 80, 8], file.Points.Select(p => Value(p, "weight")));
+        Assert.Contains("in kg", Assert.Single(file.Hints), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OpenScale_3_reads_every_column_and_converts_only_the_weight()
+    {
+        var file = Read(
+            "DATE,TIME,SOURCE,WEIGHT,BMI,BODY_FAT,WATER,BONE,VISCERAL_FAT,LBM,PROTEIN,BMR,WAIST,HIPS,CHEST,THIGH,BICEPS,NECK,HEART_RATE,CALIPER,WHR\n"
+            + "2026-07-01,07:30:00,7,176.37,24.7,20.5,55.5,3.1,8,62,17,1700,90,100,101,55,33,38,64,12,0\n");
+
+        Assert.Equal(
+            [
+                ("basal_metabolic_rate", 1700), ("biceps_circumference", 33), ("bmi", 24.7), ("body_fat", 20.5), ("body_protein", 17),
+                ("body_water", 55.5), ("bone_mass", 3.1), ("chest_circumference", 101), ("heart_rate", 64), ("hip_circumference", 100),
+                ("lean_mass", 62), ("neck_circumference", 38), ("thigh_circumference", 55), ("visceral_fat", 8), ("waist_circumference", 90),
+                ("weight", 80),
+            ],
+            Sorted(file));
+        Assert.Equal("Nicht übernommen: CALIPER.", file.Hints[^1]);
+    }
+
+    [Fact]
+    public void OpenScale_2_reads_every_column()
+    {
+        var file = Read(
+            "dateTime,weight,fat,muscle,water,bone,visceralFat,lbm,waist,hip,chest,thigh,biceps,neck,comment\n"
+            + "2026-07-01 07:30,80,20.5,40,55.5,3.1,8,62,90,100,101,55,33,38,nüchtern\n");
+
+        Assert.Equal(
+            [
+                ("biceps_circumference", 33), ("body_fat", 20.5), ("body_water", 55.5), ("bone_mass", 3.1), ("chest_circumference", 101),
+                ("hip_circumference", 100), ("lean_mass", 62), ("muscle_mass", 32), ("neck_circumference", 38), ("thigh_circumference", 55),
+                ("visceral_fat", 8), ("waist_circumference", 90), ("weight", 80),
+            ],
+            Sorted(file));
+        Assert.Equal(("Gewicht", "nüchtern"), file.Notes.Select(n => (n.Topic, n.Text)).Single());
+        Assert.Empty(file.Hints);
+    }
+
     [Fact]
     public void MediLog_csv_recognizes_units_by_the_size_of_the_values()
     {
@@ -97,6 +151,76 @@ public class ImportTests
         Assert.Equal(37, Value(file, "body_temperature"));
         Assert.Single(file.Hints);
     }
+
+    [Fact]
+    public void MediLog_csv_keeps_values_in_the_usual_units()
+    {
+        var file = Read(
+            """
+            timestamp,type,value1,value2,value3,value4,profile
+            2026-07-01 08:00:00,1,80.5,20.5,,,a
+            2026-07-01 08:01:00,2,120,80,,0,a
+            2026-07-01 08:02:00,4,250,,,,a
+            2026-07-01 08:03:00,5,35,0.4,,,a
+            2026-07-01 08:04:00,6,36.6,,,,a
+            2026-07-01 08:05:00,7,97,58,,,a
+            kaputt,7,96,57,,,a
+            """);
+
+        Assert.Equal(
+            [
+                ("blood_glucose", 35), ("blood_ketones", 0.4), ("blood_pressure_diastolic", 80), ("blood_pressure_systolic", 120),
+                ("body_fat", 20.5), ("body_temperature", 36.6), ("heart_rate", 58), ("hydration", 250), ("spo2", 97), ("weight", 80.5),
+            ],
+            Sorted(file));
+        Assert.Equal(1, file.SkippedRows);
+        Assert.Empty(file.Notes);
+    }
+
+    [Theory]
+    [InlineData(4, "fl oz", "8", "hydration", 236.59)]
+    [InlineData(4, "ml", "8", "hydration", 8)]
+    [InlineData(5, "mmol/L", "40", "blood_glucose", 720.64)]
+    [InlineData(5, "mg/dL", "30", "blood_glucose", 30)]
+    [InlineData(6, "°F", "50", "body_temperature", 10)]
+    [InlineData(6, "°C", "61", "body_temperature", 61)]
+    public void MediLog_backup_trusts_its_units_more_than_the_size_of_the_values(int type, string unit, string value, string metric, double expected) =>
+        Assert.Equal(expected, Value(ReadMediLog(type, value, $$"""{"types":[{"id":{{type}},"fields":{"value1":{"unit":"{{unit}}"} } }]}"""), metric));
+
+    [Theory]
+    [InlineData("kein JSON")]
+    [InlineData("{}")]
+    [InlineData("""{"types":1}""")]
+    [InlineData("""{"types":[{"id":1,"fields":{"value1":{"unit":"lbs"}}},{"id":2}]}""")]
+    [InlineData("""{"types":[{"id":1,"fields":{}},{"id":1,"fields":{"value1":{}}}]}""")]
+    public void MediLog_backup_without_readable_units_is_read_like_a_csv(string metadata)
+    {
+        var file = ReadMediLog(1, "80", metadata);
+
+        Assert.Equal(80, Value(file, "weight"));
+        Assert.Contains("keine Einheiten", Assert.Single(file.Hints), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, "Gewicht")]
+    [InlineData(2, "Blutdruck")]
+    [InlineData(3, "Tagebuch")]
+    [InlineData(4, "Trinken")]
+    [InlineData(5, "Blutzucker")]
+    [InlineData(6, "Temperatur")]
+    [InlineData(7, "Sauerstoffsättigung")]
+    [InlineData(8, "Dokument")]
+    [InlineData(99, "Notiz")]
+    public void MediLog_comments_name_the_kind_of_measurement(int type, string topic)
+    {
+        var file = Read($"timestamp,comment,type,value1,value2,profile\n2026-07-01 08:00:00,ruhig,{type},,5,a\n");
+
+        Assert.Equal((topic, "ruhig"), file.Notes.Select(n => (n.Topic, n.Text)).Single());
+    }
+
+    [Fact]
+    public void MediLog_takes_an_emoji_only_from_the_diary() =>
+        Assert.Empty(Read("timestamp,comment,type,value1,value2,profile\n2026-07-01 08:00:00,,2,120,😊,a\n").Notes);
 
     [Fact]
     public void MediLog_backup_uses_its_own_units_and_leaves_out_deleted_rows()
@@ -153,6 +277,14 @@ public class ImportTests
     }
 
     [Fact]
+    public void MediLog_asks_again_for_an_unknown_person() =>
+        Assert.Throws<ProfileRequiredException>(() => Importer.Read(
+            Zip(null, ("MediLog-Data.csv", "timestamp,type,value1,value2,profile\n2026-07-01 08:00:00,2,120,80,a\n2026-07-01 08:00:00,2,140,90,b\n")),
+            null,
+            "c",
+            Berlin));
+
+    [Fact]
     public void Periodical_computes_the_ovulation_like_the_app()
     {
         var file = Read(Periodical("", ("20260601", 1, 3), ("20260602", 2, 2), ("20260629", 1, 3)));
@@ -175,6 +307,65 @@ public class ImportTests
     public void Periodical_leaves_out_breaks_and_overlong_cycles(string next, int type) =>
         Assert.DoesNotContain(
             Read(Periodical("", ("20260601", 1, 1), (next, type, 1))).Points.SelectMany(p => p.Values), v => v.MetricKey == CycleKeys.Length);
+
+    [Theory]
+    [InlineData("", 183, true)]
+    [InlineData("", 184, false)]
+    [InlineData("90", 90, true)]
+    [InlineData("90", 91, false)]
+    [InlineData("30", 60, true)]
+    [InlineData("30", 61, false)]
+    [InlineData("0", 183, true)]
+    [InlineData("viel", 183, true)]
+    public void Periodical_counts_cycles_up_to_the_longest_allowed(string maximum, int length, bool counts)
+    {
+        var start = new DateOnly(2026, 1, 1);
+        var option = maximum.Length == 0 ? "" : $$"""{"name":"maximum_cycle_length","value":"{{maximum}}"}""";
+        var next = start.AddDays(length).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+
+        var file = Read(Periodical(option, ("20260101", 1, 1), (next, 1, 1)));
+
+        Assert.Equal(counts, file.Points.SelectMany(p => p.Values).Any(v => v.MetricKey == CycleKeys.Length));
+    }
+
+    [Theory]
+    [InlineData("20260605", true)]
+    [InlineData("20260606", false)]
+    [InlineData("20260607", false)]
+    public void Periodical_has_no_ovulation_before_the_bleeding_ends(string lastBleeding, bool ovulates)
+    {
+        var file = Read(Periodical("", ("20260601", 1, 1), (lastBleeding, 2, 1), ("20260621", 1, 1)));
+
+        Assert.Equal((new DateOnly(2026, 6, 1), 20), Single(file, CycleKeys.Length));
+        Assert.Equal(ovulates ? ["2026-06-06"] : [], file.Points.Where(p => p.Values.Any(v => v.MetricKey == CycleKeys.Ovulation)).Select(p => $"{p.Day:yyyy-MM-dd}"));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-3")]
+    [InlineData("viel")]
+    public void Periodical_ignores_an_unusable_luteal_phase(string value) =>
+        Assert.Equal(
+            (new DateOnly(2026, 6, 15), 15),
+            Single(Read(Periodical($$"""{"name":"luteal_length","value":"{{value}}"}""", ("20260601", 1, 1), ("20260630", 1, 1))), CycleKeys.Ovulation));
+
+    [Fact]
+    public void Periodical_knows_the_names_of_all_symptoms()
+    {
+        var symptoms = string.Join(',', Enumerable.Range(1, 23).Select(n => $$"""{"eventdate":"202606{{n:00}}","symptom":"{{n}}"}"""));
+
+        var file = Read($$"""[{"data":[]},{"symptoms":[{{symptoms}}]}]""");
+
+        Assert.Equal(
+            [
+                "Ereignis: Geschlechtsverkehr", "Symptom: Krämpfe", "Symptom: Rückenschmerzen", "Symptom: Mittelschmerz links",
+                "Symptom: Mittelschmerz rechts", "Symptom: Brustschmerzen", "Symptom: Candida", "Symptom: Ausfluss", "Symptom: Starke Blutung",
+                "Symptom: Temperaturschwankungen", "Symptom: Pickel", "Symptom: Blähungen", "Symptom: Ohnmacht", "Stimmung: Mürrisch",
+                "Symptom: Übelkeit", "Symptom: Heißhunger", "Symptom: Kopfschmerzen oder Migräne", "Ereignis: Pille genommen",
+                "Symptom: Zwischenblutung", "Stimmung: Müde", "Stimmung: Energiegeladen", "Stimmung: Traurig", "Stimmung: Gereizt",
+            ],
+            file.Notes.OrderBy(n => n.LocalTime).Select(n => $"{n.Topic}: {n.Text}"));
+    }
 
     [Fact]
     public void Periodical_symptoms_and_notes_are_kept()
@@ -220,7 +411,23 @@ public class ImportTests
     private static string Periodical(string options, params (string Day, int Type, int Intensity)[] days) =>
         $$"""[{"data":[{{string.Join(',', days.Select(d => $$"""{"eventdate":"{{d.Day}}","eventtype":"{{d.Type}}","intensity":"{{d.Intensity}}"}"""))}}]},{"options":[{{options}}]}]""";
 
-    private static ImportedFile Read(string content) => Importer.Read(new MemoryStream(Encoding.UTF8.GetBytes(content)), null, null, Berlin);
+    /// <summary>Ein Wert ohne Messreihe im Katalog würde gespeichert, aber nirgends angezeigt.</summary>
+    private static ImportedFile Read(string content)
+    {
+        var file = Importer.Read(new MemoryStream(Encoding.UTF8.GetBytes(content)), null, null, Berlin);
+        var known = Importer.Catalogs.Single(c => c.Source == file.Source).DataTypes.SelectMany(t => t.Metrics).Select(m => m.Key);
+        Assert.Empty(file.Points.SelectMany(p => p.Values).Select(v => v.MetricKey).Except(known));
+        return file;
+    }
+
+    private static ImportedFile ReadMediLog(int type, string value, string metadata) => Importer.Read(
+        Zip(null, ("MediLog-Data.csv", $"timestamp,type,value1,value2,profile\n2026-07-01 08:00:00,{type},{value},,a\n"), ("metadata.json", metadata)),
+        null,
+        null,
+        Berlin);
+
+    private static IEnumerable<(string Metric, double Value)> Sorted(ImportedFile file) =>
+        file.Points.SelectMany(p => p.Values).Select(v => (v.MetricKey, v.Value)).OrderBy(v => v.MetricKey, StringComparer.Ordinal);
 
     private static double Value(DataPoint point, string metric) => point.Values.Single(v => v.MetricKey == metric).Value;
 
