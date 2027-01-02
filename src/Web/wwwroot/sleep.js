@@ -1,21 +1,11 @@
+import { svg } from './svg.js';
 import { DAY, duration, shortDate, startOfDay, time } from './time.js';
 
-const SVG = 'http://www.w3.org/2000/svg';
 const MAX_NIGHTS = 31;
 const WIDTH = 1000;
 const ROW = 26;
 const BAR = ROW - 7;
 const LABELS = { Deep: 'Tief', Light: 'Leicht', Rem: 'REM', Awake: 'Wach', Asleep: 'Schlaf' };
-
-const svg = (name, attributes, text) => {
-  const element = document.createElementNS(SVG, name);
-  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
-  if (text !== undefined) {
-    element.textContent = text;
-  }
-
-  return element;
-};
 
 /**
  * Garmin nennt nur die Dauer je Phase und nicht, wann sie war. Oben steht deshalb die Schlafzeit,

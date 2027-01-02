@@ -158,7 +158,7 @@ fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; margin-top: 8px; }
 th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); }
-.number { text-align: right; font-variant-numeric: tabular-nums; }
+.number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .text { white-space: pre-line; overflow-wrap: anywhere; min-width: 160px; }
 .inactive { color: var(--muted); }
 
@@ -187,3 +187,11 @@ dialog pre, dialog code, #fields-result { overflow-wrap: anywhere; white-space: 
 .high { color: var(--limit-high); }
 .low { color: var(--limit-low); }
 .warning { color: var(--warning); }
+
+.found { margin: 10px 0; padding-left: 20px; }
+.found li { margin-block: 10px; }
+.found strong { display: block; }
+#points svg, #weekdays svg { display: block; width: 100%; max-width: 720px; margin-top: 8px; font-size: 13px; fill: var(--text); }
+#points line, #weekdays line { stroke: var(--muted); }
+#points circle { fill: var(--accent); fill-opacity: .55; }
+#weekdays rect { fill: var(--accent); }

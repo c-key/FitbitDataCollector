@@ -49,6 +49,10 @@ internal sealed partial class Account(
 
     public CycleOutlook Cycle { get; } = new(new SqliteHealthQueries(database), settings);
 
+    public WeekReport Week => new(Queries, records);
+
+    public Relations Relations => new(Queries);
+
     public IHealthArchive Archive => archive;
 
     public ISettingsStore Settings => settings;

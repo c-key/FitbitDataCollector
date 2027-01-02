@@ -22,6 +22,10 @@ jobs:
       - { url: 'http://localhost:5080/api/accounts/demo-1/metrics', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/cadences', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/storage', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/report/week?day=2026-01-05', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/report/relations?days=90', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/report/relation?influence=steps&outcome=resting_heart_rate&nextDay=true&days=90', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/report/weekdays?metric=steps&days=90', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/series?metric=steps&from=1767225600&to=1767830400&points=100', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/sleep?from=1767225600&to=1767830400', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/exercises?from=1767225600&to=1767830400', responseCode: 200 }

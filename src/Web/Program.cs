@@ -78,6 +78,7 @@ app.MapDatabase();
 app.MapImport();
 app.MapSettings();
 app.MapFields();
+app.MapReport();
 app.MapTheme(options);
 
 await app.RunAsync();

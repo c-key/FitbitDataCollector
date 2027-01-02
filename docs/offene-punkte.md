@@ -62,22 +62,24 @@ Die App steht in [android](../android/README.md). Zu prüfen auf einem echten Ha
 
 - SharpZipLib schreibt das verschlüsselte ZIP, weil .NET 10 das nicht kann. Sobald eine LTS-Version von .NET es kann, entfällt das Paket.
 
-## Nach V1: iOS
+## Nach V1
 
-Apple Health funktioniert gleich: Eine App auf dem iPhone schreibt über HealthKit. Ob die Daten in iCloud landen, entscheidet der Nutzer mit dem Schalter „Health“ in den iCloud-Einstellungen. Zum Bauen braucht es einen Mac mit Xcode. Zu klären ist, ob ein kostenloses Entwicklerkonto für HealthKit reicht.
+In dieser Reihenfolge:
+
+1. **Verschlüsselte Datenbank mit SQLCipher**, je Konto wählbar. Zu klären: Wer hält den Schlüssel? Liegt er auf dem Rechner, läuft der Abruf von selbst weiter, schützt aber nicht vor jemandem mit Zugriff auf das Benutzerkonto. Gibt ihn der Nutzer ein, ruht der Abruf nach jedem Neustart bis zur Eingabe. Ein vergessenes Passwort bedeutet dann verlorene Daten.
+2. **Eigener Sammeldienst mit Webhooks von Google.** Ein Programm ohne Oberfläche, das nur sammelt und wenig Speicher und Rechenzeit braucht. Für Webhooks muss es aus dem Internet erreichbar sein. Den Plan dafür machen wir noch. Darin zu klären: wo der Dienst läuft, wie er erreichbar wird, ohne die Oberfläche zu öffnen, und wie er sich die Datenbank mit ihr teilt.
+3. **iOS.** Apple Health funktioniert wie Health Connect: Eine App auf dem iPhone schreibt über HealthKit. Ob die Daten in iCloud landen, entscheidet der Nutzer mit dem Schalter „Health“ in den iCloud-Einstellungen. Zum Bauen braucht es einen Mac mit Xcode. Zu klären ist, ob ein kostenloses Entwicklerkonto für HealthKit reicht.
+4. **MCP-Server mit Leserechten**, damit ein KI-Assistent die Daten lokal abfragen kann.
 
 ## Vorschläge für Erweiterungen
 
-Nach Nutzen sortiert:
-
-1. Import aus Google Takeout, für Daten aus der Zeit vor `HistoryStart` ohne Tausende Anfragen
-2. Automatisches Backup je Konto mit `VACUUM INTO`
-3. Wochenbericht und Zusammenhänge, z. B. Schlafdauer gegen Ruhepuls
+1. GPS-Strecken ansehen, in zwei Stufen. Zuerst nur die Form der Strecke mit Höhe und Puls, ohne Karte und ohne fremde Server. Danach auf Wunsch eine Karte aus einer lokalen Datei.
+2. Automatisches Backup je Konto mit `VACUUM INTO` in einen wählbaren Ordner
+3. Import aus Google Takeout, für Daten aus der Zeit vor `HistoryStart` ohne Tausende Anfragen
 4. Konten vergleichen, im selben Diagramm
 5. Home Assistant über MQTT
 6. Export als Parquet für DuckDB oder Python
-7. MCP-Server mit Leserechten, damit ein KI-Assistent die Daten lokal abfragen kann
-8. GPS-Strecken auf einer Karte. Kartenkacheln kämen von einem fremden Server, das müsste abschaltbar sein
-9. Weitere Quellen, z. B. Withings
-10. Verschlüsselte Datenbank mit SQLCipher
-11. Webhooks von Google statt stündlicher Abfrage. Dafür muss der Rechner aus dem Internet erreichbar sein
+
+Zur lokalen Karte: [Protomaps](https://docs.protomaps.com/basemaps/downloads) bietet die Welt als eine Datei mit etwa 120 GB an, aus der sich eine Region ausschneiden lässt. Deutschland hat laut einer [Berechnung aus einem anderen Projekt](https://github.com/ZsomborRajki/OpenHikes/issues/1482) etwa 5,3 GB, mit einer Zoomstufe weniger 2,6 GB. Ein Umkreis um den Wohnort ist viel kleiner. Den Ausschnitt lädt der Nutzer einmal herunter, der Anbieter erfährt dabei nur die Region und keine Strecke. Die Daten stammen von OpenStreetMap, die Karte muss das nennen.
+
+Vorerst nicht: weitere Quellen wie Withings.

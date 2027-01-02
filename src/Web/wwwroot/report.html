@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Auswertung · Health Data Collector</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="theme.css">
+  <script type="module" src="report.js"></script>
+</head>
+<body>
+  <header>
+    <h1 id="title">Auswertung</h1>
+    <span class="spacer"></span>
+    <a id="back" class="button" href="/">Zu den Diagrammen</a>
+  </header>
+
+  <main>
+    <p id="message" class="message" role="alert" hidden></p>
+
+    <section class="panel">
+      <h2>Wochenbericht</h2>
+      <div class="toolbar">
+        <div class="group">
+          <button id="earlier" type="button" aria-label="Woche davor" disabled>◀</button>
+          <button id="later" type="button" aria-label="Woche danach" disabled>▶</button>
+        </div>
+        <strong id="week" role="status"></strong>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Messreihe</th><th class="number">Diese Woche</th><th>Einordnung</th><th class="number">Woche davor</th><th class="number">Üblich</th><th class="number">Vor einem Jahr</th><th class="number">Tage</th></tr></thead>
+          <tbody id="week-table"></tbody>
+        </table>
+      </div>
+      <p class="hint">Die Werte sind Durchschnitte der Tage mit Daten, beim Training die Summe der Woche. „Üblich“ reicht vom niedrigsten bis zum höchsten Wochenwert der acht Wochen davor.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Schlafrhythmus</h2>
+      <p id="sleep-rhythm"></p>
+      <h2>Auffällige Tage</h2>
+      <ul id="unusual"></ul>
+      <p class="hint">Ein Tag fällt auf, wenn er weit außerhalb dessen liegt, was in den 28 Tagen davor normal war. Hinter „statt“ steht der übliche Wert. Das ist keine Diagnose, auch ein Messfehler kann der Grund sein.</p>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <h2>Zusammenhänge</h2>
+        <label>Zeitraum
+          <select id="days">
+            <option value="90">90 Tage</option>
+            <option value="180">180 Tage</option>
+            <option value="365" selected>1 Jahr</option>
+            <option value="1095">3 Jahre</option>
+          </select>
+        </label>
+      </div>
+      <p id="tested" role="status"></p>
+      <ul id="relations" class="found"></ul>
+      <p class="hint">Verglichen wird, wie weit beide Werte vom Durchschnitt der Wochen um den jeweiligen Tag abweichen. Ein Zusammenhang beweist keine Ursache. Hinter beiden Werten kann etwas Drittes stecken, zum Beispiel eine Krankheit.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Zwei Messreihen vergleichen</h2>
+      <div class="fields">
+        <label>Wenn <select id="influence"></select></label>
+        <label>dann <select id="outcome"></select></label>
+        <label>Zeitpunkt
+          <select id="next-day">
+            <option value="false">am selben Tag</option>
+            <option value="true">am nächsten Tag</option>
+          </select>
+        </label>
+      </div>
+      <p id="relation" role="status"></p>
+      <div id="points"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Wochentage</h2>
+      <div class="fields"><label>Messreihe <select id="weekday-metric"></select></label></div>
+      <div id="weekdays"></div>
+      <p class="hint">Die Balken zeigen die Abweichung vom Durchschnitt aller Wochentage im oben gewählten Zeitraum.</p>
+    </section>
+  </main>
+</body>
+</html>

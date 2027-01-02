@@ -131,6 +131,23 @@ Die Warnungen zum Zyklus folgen der [FIGO](https://obgyn.onlinelibrary.wiley.com
 
 Die Skalen der DGE folgen der [Übersicht von LADR](https://www.ladr.de/fuer-aerztinnen/fachinformationen/rechner-formeln/bmi-body-mass-index). Die Altersskala (NRC 1989) und die WHO-Werte für asiatische Bevölkerungen sind nur aus Sekundärquellen übernommen. Die Werte für Kinder folgen den [Kurven der WHO](https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators/bmi-for-age) und der IOTF-Tabelle (doi:10.1111/j.2047-6310.2012.00064.x), beide gelesen aus den Tabellen in openScale.
 
+### Auswertung
+
+`WeekReport` und `Relations` rechnen beim Aufruf aus den Tageswerten und speichern nichts. Mit drei Jahren erfundener Daten dauert jede Abfrage höchstens 0,2 Sekunden.
+
+| Angabe | Rechnung |
+|---|---|
+| Üblich | Niedrigster bis höchster Wochenwert der acht Wochen davor, ab vier Wochen mit Daten |
+| Vor einem Jahr | 52 Wochen zurück, damit dieselben Wochentage verglichen werden |
+| Laufende Woche | Ohne den heutigen Tag, die Vergleichswochen enden am selben Wochentag |
+| Auffälliger Tag | Mindestens drei Streuungen vom Median der 28 Tage davor. Die Streuung ist der mittlere Abstand vom Median mal 1,4826, damit ein einzelner Ausreißer sie nicht vergrößert |
+| Stärke eines Zusammenhangs | Rangkorrelation nach Spearman, ab 0,2 schwach, ab 0,4 mittel, ab 0,6 stark |
+| Treffer | Auswahl nach Benjamini und Hochberg (1995) mit 5 % |
+
+Verglichen werden Abweichungen vom Durchschnitt der 14 Tage davor und danach. Sonst hingen zwei Werte schon deshalb zusammen, weil sich beide mit der Jahreszeit ändern. Aufeinanderfolgende Tage ähneln sich trotzdem, deshalb sind die 5 % eine Näherung.
+
+Die Suche prüft nur eine feste Liste sinnvoller Paare. Bei allen Messreihen gegen alle stünden oben Paare, die dasselbe zweimal messen, zum Beispiel Schritte und Distanz. Schlaf und Erholung stehen am Tag des Aufwachens, deshalb wirkt Aktivität dort erst auf den nächsten Tag. Training zählt an Tagen ohne Training als 0.
+
 ## Mehrere Konten
 
 Jedes Konto hat einen Ordner mit eigener Datenbank, eigenem Token oder Schlüssel und eigenem Zeitplan. So lässt sich ein Konto einzeln sichern, weitergeben oder löschen, und keine Abfrage kann Konten vermischen.

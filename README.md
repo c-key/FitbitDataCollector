@@ -7,6 +7,7 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 - Import aus [acht Apps](#dateien-importieren) für Gewicht, Blutdruck und Zyklus, mit Notizen und Symptomen
 - Werte aus mehreren Quellen bleiben alle gespeichert und [ergänzen sich im Diagramm](#mehrere-quellen)
 - Warnbereiche, Grenzwerte und Pulszonen im Diagramm, je Konto einstellbar
+- [Wochenbericht, auffällige Tage und Zusammenhänge](#wochenbericht-und-zusammenhänge) zwischen Messreihen
 - Vorhersage für Periode, fruchtbare Tage und Eisprung mit wählbarer Berechnung
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
@@ -184,6 +185,18 @@ Der Link „Einstellungen“ öffnet eine Seite für das gewählte Konto. Dort s
 - **Warnbereiche und Grenzwerte** für jede Messreihe
 
 Formeln und Skalen wirken auf Diagramme, Übersicht und CSV-Export. Die Datenbank behält die Werte der App. Zur Verhütung taugt keine der Berechnungen.
+
+### Wochenbericht und Zusammenhänge
+
+Der Link „Auswertung“ öffnet eine Seite mit fünf Teilen:
+
+- **Wochenbericht:** jede Messreihe im Vergleich mit der Woche davor, den acht Wochen davor und derselben Woche im Vorjahr
+- **Schlafrhythmus:** mittlere Schlafzeiten und wie stark der Beginn schwankt
+- **Auffällige Tage:** Werte weit außerhalb dessen, was in den 28 Tagen davor normal war
+- **Zusammenhänge:** der Collector sucht selbst, zum Beispiel zwischen Schlafdauer und Ruhepuls. Zwei Messreihen lassen sich auch frei wählen und als Punktdiagramm ansehen
+- **Wochentage:** an welchen Wochentagen eine Messreihe höher oder niedriger liegt
+
+Für Zusammenhänge braucht es mindestens 30 Tage mit beiden Werten. Ein Zusammenhang beweist keine Ursache, und nichts davon ist eine Diagnose. Die Rechenwege stehen in der [Architektur](docs/architektur.md#auswertung).
 
 ### Warnbereiche und Pulszonen
 

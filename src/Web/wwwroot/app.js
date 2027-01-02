@@ -561,6 +561,7 @@ async function openAccount(id) {
   byId('coverage').textContent = '';
   localStorage.setItem('account', id);
   byId('account').value = id;
+  byId('report').href = `/report.html?account=${encodeURIComponent(id)}`;
   byId('settings').href = `/settings.html?account=${encodeURIComponent(id)}`;
   byId('database').href = `/database.html?account=${encodeURIComponent(id)}`;
   await loadMetrics();
@@ -576,6 +577,7 @@ function renderAccounts() {
   byId('access').hidden = !hasPassword || accounts.length === 0;
   byId('access').textContent = isAdmin ? 'Zugang' : 'Passwort ändern';
   byId('import').hidden = accounts.length === 0;
+  byId('report').hidden = accounts.length === 0;
   byId('settings').hidden = accounts.length === 0;
   byId('export').hidden = accounts.length === 0;
   byId('database').hidden = accounts.length === 0;
