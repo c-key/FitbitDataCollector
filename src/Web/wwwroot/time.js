@@ -23,6 +23,20 @@ export function endOfToday() {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 1) / 1000;
 }
 
+/** Der Kalenderzeitraum um einen Zeitpunkt. `offset` blättert vor und zurück, Wochen beginnen am Montag. */
+export function calendarPeriod(unit, seconds, offset = 0) {
+  const at = new Date(seconds * 1000);
+  const [year, month, day] = [at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()];
+  const monday = day - (at.getUTCDay() + 6) % 7;
+  const start = {
+    day: shift => Date.UTC(year, month, day + shift),
+    week: shift => Date.UTC(year, month, monday + 7 * shift),
+    month: shift => Date.UTC(year, month + shift, 1),
+    year: shift => Date.UTC(year + shift, 0, 1),
+  }[unit];
+  return { from: start(offset) / 1000, to: start(offset + 1) / 1000 };
+}
+
 export const startOfDay = seconds => Math.floor(seconds / DAY) * DAY;
 
 export function duration(minutes) {

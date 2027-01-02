@@ -1,7 +1,7 @@
 import { request } from './api.js';
 import { loadRhythm } from './rhythm.js';
 import { svg } from './svg.js';
-import { DAY, date, dateTime, dayMonth, duration, isoDate, number } from './time.js';
+import { DAY, date, dateTime, dayMonth, duration, endOfToday, isoDate, number } from './time.js';
 
 const byId = id => document.getElementById(id);
 const account = new URLSearchParams(location.search).get('account') ?? '';
@@ -96,6 +96,13 @@ async function loadWeek(day) {
     const rhythm = await loadRhythm(account, start, start + 7 * DAY);
     const running = days < 7 ? `, ${days === 1 ? 'erst 1 Tag' : `erst ${days} Tage`}, verglichen mit denselben Wochentagen` : '';
     byId('week').textContent = `${dayMonth(start)} bis ${date(start + 6 * DAY)}${running}`;
+    const field = byId('week-day');
+    // Berichte gibt es bis gestern.
+    field.max = isoDate(endOfToday() - 2 * DAY);
+    if (!(seconds(field.value) >= start && seconds(field.value) < start + 7 * DAY)) {
+      field.value = [isoDate(start + 6 * DAY), field.max].toSorted()[0];
+    }
+
     byId('week-table').replaceChildren(...metrics.map(weekRow));
     if (metrics.length === 0) {
       const empty = element('td', 'In dieser Woche gibt es keine Daten.');
@@ -249,6 +256,13 @@ async function guard(action) {
 const moveWeek = days => guard(() => loadWeek(isoDate(seconds(week) + days * DAY)));
 byId('earlier').addEventListener('click', () => moveWeek(-7));
 byId('later').addEventListener('click', () => moveWeek(7));
+byId('week-day').addEventListener('change', () => {
+  const { value, validity } = byId('week-day');
+  // Beim Tippen meldet der Browser auch halbe Jahreszahlen wie 0020.
+  if (value && validity.valid) {
+    guard(() => loadWeek(value));
+  }
+});
 byId('days').addEventListener('change', () => guard(() => Promise.all([loadRelations(), loadComparison(), loadWeekdays()])));
 ['influence', 'outcome', 'next-day'].forEach(id => byId(id).addEventListener('change', () => guard(loadComparison)));
 byId('weekday-metric').addEventListener('change', () => guard(loadWeekdays));

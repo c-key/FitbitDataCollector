@@ -14,7 +14,7 @@ Erste Version. Sie holt Gesundheitsdaten ab, speichert sie lokal in SQLite und z
 
 **Daten ansehen**
 
-- Diagramme mit Zoom, Warnbereichen, Grenzwerten und Pulszonen
+- Diagramme mit Zoom, Sprung zu Tag, Woche, Monat oder Jahr, Warnbereichen, Grenzwerten und Pulszonen
 - Wochenbericht, auffällige Tage und Zusammenhänge zwischen Messreihen
 - Schlafphasen, GPS-Strecken mit Höhe und Puls, EKG-Bericht zum Drucken, Hinweise auf unregelmäßigen Herzrhythmus
 - Vorhersage für Periode, fruchtbare Tage und Eisprung

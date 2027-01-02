@@ -5,7 +5,7 @@ import { ECG_RESULTS } from './ecg-result.js';
 import { openImport } from './import.js';
 import { renderSleep } from './sleep.js';
 import { showTrack } from './track.js';
-import { DAY, date, dateTime, duration, endOfToday, isoDate, number, startOfDay, valueWithUnit } from './time.js';
+import { DAY, calendarPeriod, date, dateTime, duration, endOfToday, isoDate, number, startOfDay, valueWithUnit } from './time.js';
 
 const byId = id => document.getElementById(id);
 const DEFAULT_METRICS = ['steps', 'heart_rate', 'resting_heart_rate', 'sleep_asleep', 'hrv_daily', 'weight'];
@@ -139,10 +139,34 @@ function showPreset(days) {
   return setRange(end - days * DAY, end, false);
 }
 
-const shift = direction => setRange(
-  state.range.from + direction * (state.range.to - state.range.from),
-  state.range.to + direction * (state.range.to - state.range.from),
-  false);
+/** Springt zum Tag, zur Woche, zum Monat oder zum Jahr um das gewählte Datum. */
+function showDate() {
+  // Beim Tippen meldet der Browser auch halbe Jahreszahlen wie 0020.
+  if (!byId('day').validity.valid) {
+    return undefined;
+  }
+
+  state.history = [];
+  const day = byId('day').value;
+  const { from, to } = calendarPeriod(byId('unit').value, day ? Date.parse(day) / 1000 : lastShownDay());
+  return setRange(from, to, false);
+}
+
+/** Der letzte angezeigte Tag, der nicht in der Zukunft liegt. Ist alles Zukunft, der erste. */
+const lastShownDay = () => startOfDay(Math.max(state.range.from, Math.min(state.range.to, endOfToday()) - 1));
+
+/** Monate und Jahre sind verschieden lang. Ganze Kalenderzeiträume blättern deshalb nach dem Kalender. */
+function shift(direction) {
+  const { from, to } = state.range;
+  const unit = byId('unit').value;
+  const shown = calendarPeriod(unit, from);
+  if (shown.from === from && shown.to === to) {
+    const next = calendarPeriod(unit, from, direction);
+    return setRange(next.from, next.to, false);
+  }
+
+  return setRange(from + direction * (to - from), to + direction * (to - from), false);
+}
 
 function zoom(factor) {
   const middle = (state.range.from + state.range.to) / 2;
@@ -162,6 +186,11 @@ function renderRange() {
   const show = wholeDays ? date : dateTime;
   byId('range').textContent = from === last ? show(from) : `${show(from)} bis ${show(last)}`;
   byId('undo').disabled = state.history.length === 0;
+  const day = Date.parse(byId('day').value) / 1000;
+  if (!(day >= startOfDay(from) && day < to)) {
+    byId('day').value = isoDate(lastShownDay());
+  }
+
   for (const button of byId('presets').children) {
     button.setAttribute('aria-pressed', String(to === endOfToday() && to - from === button.dataset.days * DAY));
   }
@@ -758,6 +787,8 @@ async function start() {
 }
 
 byId('presets').addEventListener('click', guarded(event => event.target.dataset.days && showPreset(Number(event.target.dataset.days))));
+byId('unit').addEventListener('change', guarded(showDate));
+byId('day').addEventListener('change', guarded(showDate));
 byId('back').addEventListener('click', guarded(() => shift(-1)));
 byId('forward').addEventListener('click', guarded(() => shift(1)));
 byId('zoom-in').addEventListener('click', guarded(() => zoom(0.5)));

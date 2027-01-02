@@ -36,19 +36,19 @@ internal static class GoogleDataTypeCatalog
     public static IReadOnlyList<GoogleDataType> All { get; } =
     [
         Daily("daily-resting-heart-rate", "dailyRestingHeartRate", Vitals, MeasurementScope,
-            Avg("resting_heart_rate", "Ruhepuls", "bpm", "beatsPerMinute")),
+            Vital("resting_heart_rate", "Ruhepuls", "bpm", "beatsPerMinute")),
         Daily("daily-heart-rate-variability", "dailyHeartRateVariability", Vitals, MeasurementScope,
-            Avg("hrv_daily", "HRV pro Tag", "ms", "averageHeartRateVariabilityMilliseconds"),
-            Avg("hrv_deep_sleep", "HRV im Tiefschlaf", "ms", "deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds"),
-            Avg("hrv_nonrem_heart_rate", "Puls im Non-REM-Schlaf", "bpm", "nonRemHeartRateBeatsPerMinute"),
+            Vital("hrv_daily", "HRV pro Tag", "ms", "averageHeartRateVariabilityMilliseconds"),
+            Vital("hrv_deep_sleep", "HRV im Tiefschlaf", "ms", "deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds"),
+            Vital("hrv_nonrem_heart_rate", "Puls im Non-REM-Schlaf", "bpm", "nonRemHeartRateBeatsPerMinute"),
             Avg("hrv_entropy", "HRV-Entropie", "ohne Einheit", "entropy")),
         Daily("daily-oxygen-saturation", "dailyOxygenSaturation", Vitals, MeasurementScope,
-            Avg("spo2_daily", "SpO2 pro Nacht", "%", "averagePercentage"),
-            Avg("spo2_daily_low", "SpO2 untere Grenze", "%", "lowerBoundPercentage"),
-            Avg("spo2_daily_high", "SpO2 obere Grenze", "%", "upperBoundPercentage"),
+            Vital("spo2_daily", "SpO2 pro Nacht", "%", "averagePercentage"),
+            Vital("spo2_daily_low", "SpO2 untere Grenze", "%", "lowerBoundPercentage"),
+            Vital("spo2_daily_high", "SpO2 obere Grenze", "%", "upperBoundPercentage"),
             Avg("spo2_daily_deviation", "Streuung des SpO2 pro Nacht", "%", "standardDeviationPercentage")),
         Daily("daily-respiratory-rate", "dailyRespiratoryRate", Vitals, MeasurementScope,
-            Avg("respiratory_rate", "Atemfrequenz", "1/min", "breathsPerMinute")),
+            Vital("respiratory_rate", "Atemfrequenz", "1/min", "breathsPerMinute")),
         Daily("daily-sleep-temperature-derivations", "dailySleepTemperatureDerivations", Vitals, MeasurementScope,
             Avg("skin_temperature", "Hauttemperatur im Schlaf", "°C", "nightlyTemperatureCelsius"),
             Metric("skin_temperature_delta", "Abweichung der Hauttemperatur", "°C", Aggregation.Average,
@@ -88,10 +88,10 @@ internal static class GoogleDataTypeCatalog
             Sum("sleep_period", "Zeit im Bett", "min", "summary.minutesInSleepPeriod"),
         ]) { PageSize = 25 },
         Sample("respiratory-rate-sleep-summary", "respiratoryRateSleepSummary", Sleep, MeasurementScope,
-            Avg("respiratory_rate_sleep", "Atemfrequenz im Schlaf", "1/min", "fullSleepStats.breathsPerMinute"),
-            Avg("respiratory_rate_deep", "Atemfrequenz im Tiefschlaf", "1/min", "deepSleepStats.breathsPerMinute"),
-            Avg("respiratory_rate_light", "Atemfrequenz im Leichtschlaf", "1/min", "lightSleepStats.breathsPerMinute"),
-            Avg("respiratory_rate_rem", "Atemfrequenz im REM-Schlaf", "1/min", "remSleepStats.breathsPerMinute"),
+            Vital("respiratory_rate_sleep", "Atemfrequenz im Schlaf", "1/min", "fullSleepStats.breathsPerMinute"),
+            Vital("respiratory_rate_deep", "Atemfrequenz im Tiefschlaf", "1/min", "deepSleepStats.breathsPerMinute"),
+            Vital("respiratory_rate_light", "Atemfrequenz im Leichtschlaf", "1/min", "lightSleepStats.breathsPerMinute"),
+            Vital("respiratory_rate_rem", "Atemfrequenz im REM-Schlaf", "1/min", "remSleepStats.breathsPerMinute"),
             Avg("respiratory_rate_sleep_deviation", "Streuung der Atemfrequenz im Schlaf", "1/min", "fullSleepStats.standardDeviation")),
 
         Interval("exercise", "exercise", Exercise, ActivityScope,
@@ -196,15 +196,15 @@ internal static class GoogleDataTypeCatalog
             with { ApiVersion = Beta },
 
         Dense(Sample("heart-rate-variability", "heartRateVariability", Vitals, MeasurementScope,
-            Avg("hrv", "HRV im Verlauf", "ms", "rootMeanSquareOfSuccessiveDifferencesMilliseconds"),
-            Avg("hrv_sdnn", "HRV im Verlauf (SDNN)", "ms", "standardDeviationMilliseconds"))),
-        Dense(Sample("oxygen-saturation", "oxygenSaturation", Vitals, MeasurementScope, Avg("spo2", "SpO2 im Verlauf", "%", "percentage"))),
+            Vital("hrv", "HRV im Verlauf", "ms", "rootMeanSquareOfSuccessiveDifferencesMilliseconds"),
+            Vital("hrv_sdnn", "HRV im Verlauf (SDNN)", "ms", "standardDeviationMilliseconds"))),
+        Dense(Sample("oxygen-saturation", "oxygenSaturation", Vitals, MeasurementScope, Vital("spo2", "SpO2 im Verlauf", "%", "percentage"))),
         // Der Aufbau von sensorData ist noch Beta, deshalb bleibt hier das Original-JSON erhalten.
         Sample("skin-temperature-sensors", "skinTemperatureSensors", Vitals, MeasurementScope,
             SensorTemperature("skin_temperature_sensor", "Hauttemperatur im Verlauf", "SKIN_TEMPERATURE_SENSOR"),
             SensorTemperature("device_temperature", "Gerätetemperatur im Verlauf", "INTERNAL_DEVICE_TEMPERATURE_SENSOR"))
             with { Mode = FetchMode.List, ApiVersion = Beta, ChunkDays = 7 },
-        Dense(Sample("heart-rate", "heartRate", Vitals, MeasurementScope, Avg("heart_rate", "Puls", "bpm", "beatsPerMinute")))
+        Dense(Sample("heart-rate", "heartRate", Vitals, MeasurementScope, Vital("heart_rate", "Puls", "bpm", "beatsPerMinute")))
             with { ChunkDays = 3 },
     ];
 
@@ -282,6 +282,10 @@ internal static class GoogleDataTypeCatalog
 
     private static GoogleMetric Avg(string key, string label, string unit, string path, double factor = 1) =>
         Metric(key, label, unit, Aggregation.Average, v => Number(v, path) * factor);
+
+    /// <summary>Manche Uhren melden 0, wenn sie nicht messen konnten. Bei Puls, HRV, SpO2 und Atmung ist das kein möglicher Wert.</summary>
+    private static GoogleMetric Vital(string key, string label, string unit, string path) =>
+        Metric(key, label, unit, Aggregation.Average, v => Number(v, path) is > 0 and var value ? value : null);
 
     private static GoogleMetric Sum(string key, string label, string unit, string path, double factor = 1) =>
         Metric(key, label, unit, Aggregation.Sum, v => Number(v, path) * factor);

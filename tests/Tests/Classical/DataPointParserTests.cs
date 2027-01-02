@@ -71,6 +71,17 @@ public class DataPointParserTests
     }
 
     [Fact]
+    public void Zero_means_the_watch_could_not_measure_the_vital_sign()
+    {
+        var point = Parse("daily-heart-rate-variability", """
+            {"dailyHeartRateVariability":{"date":{"year":2026,"month":6,"day":15},"averageHeartRateVariabilityMilliseconds":0,"entropy":2.5}}
+            """);
+
+        Assert.NotNull(point);
+        Assert.Equal([new MetricValue("hrv_entropy", 2.5)], point.Values);
+    }
+
+    [Fact]
     public void Training_belongs_to_the_day_it_starts_and_knows_its_track()
     {
         var point = Parse("exercise", """
