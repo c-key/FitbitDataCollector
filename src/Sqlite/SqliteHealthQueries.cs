@@ -210,10 +210,11 @@ public sealed class SqliteHealthQueries(HealthDatabase database) : IHealthQuerie
 
     private static Series ReadBuckets(SqliteConnection connection, Metric metric, DateTime from, DateTime to, int bucket, string? source)
     {
-        var (table, sum, count, min, max) = bucket % CondensedSeconds == 0
-            ? ("five_minutes", "sum(s.sum)", "sum(s.n)", "min(s.min)", "max(s.max)")
-            : ("sample", "sum(s.value)", "count(*)", "min(s.value)", "max(s.value)");
-        var value = metric.Aggregation == Aggregation.Sum ? sum : $"{sum} / {count}";
+        // Das Mittel zählt jeden Abschnitt von fünf Minuten gleich, ebenso wie daily.avg.
+        var (table, sum, average, min, max) = bucket % CondensedSeconds == 0
+            ? ("five_minutes", "sum(s.sum)", "avg(s.sum / s.n)", "min(s.min)", "max(s.max)")
+            : ("sample", "sum(s.value)", "avg(s.value)", "min(s.value)", "max(s.value)");
+        var value = metric.Aggregation == Aggregation.Sum ? sum : average;
         // Jede Breite teilt den Tag ohne Rest, ein Abschnitt hat also immer genau eine Quelle.
         // CROSS JOIN legt fest, dass SQLite zuerst die Tage liest und nicht alle Werte der Messreihe.
         var points = connection.Query(

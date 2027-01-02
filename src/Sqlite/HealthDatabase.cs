@@ -222,6 +222,16 @@ public sealed class HealthDatabase : IDisposable
         WHERE data_type = 'exercise'
           AND EXISTS (SELECT 1 FROM metric WHERE data_type = 'exercise' AND imported = 0 AND source IN ('Garmin', ''));
         """,
+
+        // Im Training misst die Uhr öfter. Zählt jeder Wert gleich, liegt das Tagesmittel des Pulses zu hoch.
+        // Deshalb ist avg das Mittel der Abschnitte von fünf Minuten, jeder mit gleichem Gewicht.
+        """
+        UPDATE daily SET avg = (
+            SELECT avg(sum / n) FROM five_minutes
+            WHERE metric_id = daily.metric_id
+              AND local_ts >= unixepoch(daily.day) AND local_ts < unixepoch(daily.day, '+1 day'))
+        WHERE n > 1;
+        """,
     ];
 
     private readonly string _connectionString;

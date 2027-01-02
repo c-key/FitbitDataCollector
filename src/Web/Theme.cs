@@ -26,6 +26,7 @@ internal static partial class Theme
         ["buttonText"] = "--button-text",
         ["danger"] = "--danger",
         ["line"] = "--line",
+        ["secondLine"] = "--second-line",
         ["grid"] = "--grid",
         ["deep"] = "--deep",
         ["light"] = "--light",

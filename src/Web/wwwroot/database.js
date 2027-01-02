@@ -1,7 +1,7 @@
 import { post, request } from './api.js';
+import { byId } from './dom.js';
 import { DAY } from './time.js';
 
-const byId = id => document.getElementById(id);
 const account = new URLSearchParams(location.search).get('account') ?? '';
 const path = name => `/api/accounts/${encodeURIComponent(account)}/storage${name}`;
 

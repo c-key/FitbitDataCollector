@@ -92,6 +92,20 @@
         <span class="key asleep"></span> ohne Phase
       </p>
       <div id="sleep"></div>
+      <p class="hint">Ein Klick auf eine Nacht zeigt sie mit Puls, HRV und SpO2.</p>
+    </section>
+
+    <section class="panel" id="year-panel" hidden>
+      <div class="group">
+        <h2>Jahreskalender</h2>
+        <select id="year-metric" aria-label="Messreihe im Jahreskalender"></select>
+        <button id="year-earlier" type="button" aria-label="Früheres Jahr">◀</button>
+        <button id="year-later" type="button" aria-label="Späteres Jahr">▶</button>
+        <strong id="year"></strong>
+      </div>
+      <div class="scroll" id="year-days"></div>
+      <p class="legend" id="year-legend"></p>
+      <p class="hint">Jede Farbe steht für ein Viertel der Tage mit Werten. Ein Klick zeigt den Tag in den Diagrammen.</p>
     </section>
 
     <section class="panel" id="exercise-panel" hidden>
@@ -129,7 +143,34 @@
 
     <section class="panel" id="cycle-panel" hidden>
       <h2>Zyklus und Vorhersage</h2>
-      <p id="cycle-statistics"></p>
+      <dl id="cycle-statistics" class="figures"></dl>
+      <div class="cycle-views">
+        <div>
+          <div class="group">
+            <button id="cycle-earlier" type="button" aria-label="Früherer Monat">◀</button>
+            <button id="cycle-later" type="button" aria-label="Späterer Monat">▶</button>
+            <h3 id="cycle-month"></h3>
+          </div>
+          <table class="days" aria-labelledby="cycle-month">
+            <thead><tr><th>Mo</th><th>Di</th><th>Mi</th><th>Do</th><th>Fr</th><th>Sa</th><th>So</th></tr></thead>
+            <tbody id="cycle-days"></tbody>
+          </table>
+          <p class="legend days">
+            <span><span class="key bleeding"></span>Blutung</span>
+            <span><span class="key expected"></span>Periode erwartet</span>
+            <span><span class="key fertile"></span>fruchtbar</span>
+            <span><span class="key ovulation confirmed"></span>Eisprung eingetragen</span>
+            <span><span class="key ovulation"></span>Eisprung berechnet</span>
+          </p>
+        </div>
+        <div id="temperature" hidden>
+          <div class="group">
+            <h3>Temperatur in °C je Zyklustag</h3>
+            <select id="temperature-cycle" aria-label="Zyklus"></select>
+          </div>
+          <div id="temperature-curve"></div>
+        </div>
+      </div>
       <div class="scroll">
         <table id="cycle-table">
           <thead><tr><th>Beginn</th><th>Fruchtbare Tage</th><th>Eisprung</th><th>Nächste Periode</th></tr></thead>
@@ -255,6 +296,19 @@ dotnet user-secrets set "Google:ClientSecret" "&lt;Client-Secret&gt;" --project 
         <button type="button" id="import-cancel">Schließen</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="night-dialog" aria-labelledby="night-title">
+    <div class="group">
+      <h2 id="night-title"></h2>
+      <span class="spacer"></span>
+      <button type="button" id="night-earlier" aria-label="Frühere Nacht">◀</button>
+      <button type="button" id="night-later" aria-label="Spätere Nacht">▶</button>
+      <button type="button" id="night-close">Schließen</button>
+    </div>
+    <p id="night-summary"></p>
+    <p id="night-error" class="error" role="alert"></p>
+    <div id="night-charts"></div>
   </dialog>
 
   <dialog id="track-dialog">

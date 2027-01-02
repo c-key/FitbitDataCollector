@@ -1,8 +1,7 @@
 import uPlot from './vendor/uplot-1.6.32/uPlot.esm.js';
-import { DAY, date, dateTime, dayMonth, month, time, valueWithUnit } from './time.js';
+import { DAY, calendarPeriod, date, dateTime, dayMonth, longMonth, month, time, valueWithUnit } from './time.js';
 
 const HEIGHT = 180;
-const SYNC_KEY = 'zeit';
 // Teilungen der Achse, die bei Minuten auf ganze und halbe Stunden fallen.
 const MINUTE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880, 7200, 14400, 28800, 72000];
 const color = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -29,25 +28,34 @@ function axisValue(value, unit) {
   return `${Math.floor(Math.round(value) / 60)}${minutes === 0 ? '' : `:${String(minutes).padStart(2, '0')}`} h`;
 }
 
-/** Unterbricht die Linie, wo die Uhr nicht getragen wurde. */
-function insertGaps(series) {
-  const columns = [series.time, series.value, series.min, series.max, series.sourceIndex];
-  if (series.bucketSeconds >= DAY || series.aggregation === 'Sum') {
-    return columns;
-  }
-
-  const limit = Math.max(series.bucketSeconds * 3, 900);
-  const result = [[], [], [], [], []];
-  series.time.forEach((seconds, index) => {
-    if (index > 0 && seconds - series.time[index - 1] > limit) {
-      result[0].push(series.time[index - 1] + series.bucketSeconds);
+/** Unterbricht die Linie, wo die Uhr nicht getragen wurde oder länger kein Wert dazukam. */
+function insertGaps(times, columns, longestGap, bucketSeconds) {
+  const result = [[], ...columns.map(() => [])];
+  times.forEach((seconds, index) => {
+    if (index > 0 && seconds - times[index - 1] > longestGap) {
+      result[0].push(times[index - 1] + bucketSeconds);
       result.slice(1).forEach(column => column.push(null));
     }
 
-    columns.forEach((column, i) => result[i].push(column[index]));
+    result[0].push(seconds);
+    columns.forEach((column, i) => result[i + 1].push(column[index]));
   });
   return result;
 }
+
+/** Ein Wert zwischen zwei Lücken hat keine Linie und wäre ohne Punkt unsichtbar. */
+function isolatedPoints(plot, seriesIndex, allShown) {
+  const values = plot.data[seriesIndex];
+  return allShown ? null : values.flatMap((v, i) => (v != null && values[i - 1] == null && values[i + 1] == null ? [i] : []));
+}
+
+const barEnd = ({ period, bucketSeconds }, start) => (period === 'Week' ? start + 7 * DAY
+  : period === 'Month' ? calendarPeriod('month', start).to
+    : start + bucketSeconds);
+
+const whenText = ({ period }, seconds) => (period === 'Week' ? `Woche ab ${date(seconds)}`
+  : period === 'Month' ? longMonth(seconds)
+    : period === 'Day' ? date(seconds) : dateTime(seconds));
 
 /** Der Wert in Worten, denn Farben allein sieht nicht jeder. */
 function describeLimit({ limits: { low, lowWarning, highWarning, high }, zones }, value) {
@@ -67,8 +75,8 @@ function describeLimit({ limits: { low, lowWarning, highWarning, high }, zones }
   return zone > 0 ? `, Zone ${zone}` : '';
 }
 
-/** Eine Tagesgrenze passt nicht zur Summe einer Stunde. */
-const hasLimits = series => series.aggregation !== 'Sum' || series.bucketSeconds >= DAY;
+/** Eine Tagesgrenze passt nicht zur Summe einer Stunde oder eines Monats. */
+const hasLimits = series => series.aggregation !== 'Sum' || (series.period !== null && !series.isTotal);
 
 /** Farbige Flächen hinter den Werten: Pulszonen, Warnbereiche und was jenseits der Grenzen liegt. */
 function drawLimits(plot, { limits: { low, lowWarning, highWarning, high }, zones }) {
@@ -81,12 +89,6 @@ function drawLimits(plot, { limits: { low, lowWarning, highWarning, high }, zone
       ctx.fillRect(bbox.left, y(to), bbox.width, y(from) - y(to));
     }
   };
-  const line = (value, name) => {
-    if (value != null && value >= min && value <= max) {
-      ctx.fillStyle = color(name);
-      ctx.fillRect(bbox.left, y(value), bbox.width, Math.max(devicePixelRatio, 1));
-    }
-  };
 
   ctx.save();
   ctx.globalAlpha = 0.14;
@@ -95,6 +97,20 @@ function drawLimits(plot, { limits: { low, lowWarning, highWarning, high }, zone
   fill(highWarning ?? Infinity, high ?? Infinity, '--warning');
   fill(low ?? -Infinity, lowWarning ?? -Infinity, '--warning');
   fill(-Infinity, low ?? -Infinity, '--limit-low');
+  ctx.restore();
+}
+
+function drawLimitLines(plot, { low, lowWarning, highWarning, high }) {
+  const { ctx, bbox } = plot;
+  const { min, max } = plot.scales.y;
+  const line = (value, name) => {
+    if (value != null && value >= min && value <= max) {
+      ctx.fillStyle = color(name);
+      ctx.fillRect(bbox.left, plot.valToPos(value, 'y', true), bbox.width, Math.max(devicePixelRatio, 1));
+    }
+  };
+
+  ctx.save();
   ctx.globalAlpha = 0.8;
   line(high, '--limit-high');
   line(low, '--limit-low');
@@ -127,20 +143,178 @@ function includeLimits(min, max, { low, lowWarning, highWarning, high }) {
   return [Math.min(min, ...near), Math.max(max, ...near)];
 }
 
-function describe(series, index, data, sourceIndex, rhythm) {
-  const value = index == null ? null : data[1][index];
+function describe(series, index, [times, values, lows, highs, sources, trend], rhythm) {
+  const value = index == null ? null : values[index];
   if (value == null) {
     return '';
   }
 
-  const daily = series.bucketSeconds >= DAY;
-  const when = daily ? date(data[0][index]) : dateTime(data[0][index]);
-  const spread = series.aggregation === 'Average' && data[2][index] !== data[3][index]
-    ? ` (${valueWithUnit(data[2][index], series.unit)} bis ${valueWithUnit(data[3][index], series.unit)})`
+  const start = times[index];
+  const isCondensed = series.period === 'Week' || series.period === 'Month';
+  const spread = lows[index] !== highs[index] && (series.aggregation === 'Average' || (isCondensed && !series.isTotal))
+    ? ` (${valueWithUnit(lows[index], series.unit)} bis ${valueWithUnit(highs[index], series.unit)})`
     : '';
-  const irregular = rhythm.some(({ start, end }) => start < data[0][index] + series.bucketSeconds && end >= data[0][index]);
-  return `${when}: ${valueWithUnit(value, series.unit)}${spread}${hasLimits(series) ? describeLimit(series, value) : ''}${series.sources.length > 1 ? `, ${series.sources[sourceIndex[index]]}` : ''}${irregular ? ', Hinweis auf unregelmäßigen Herzrhythmus' : ''}`;
+  return [
+    `${whenText(series, start)}: ${isCondensed && !series.isTotal ? 'je Tag ' : ''}${valueWithUnit(value, series.unit)}${spread}${hasLimits(series) ? describeLimit(series, value) : ''}`,
+    trend?.[index] != null && `Verlauf ${valueWithUnit(trend[index], series.unit)}`,
+    series.sources.length > 1 && !isCondensed && series.sources[sources[index]],
+    rhythm.some(r => r.start < start + series.bucketSeconds && r.end >= start) && 'Hinweis auf unregelmäßigen Herzrhythmus',
+  ].filter(Boolean).join(', ');
 }
+
+/*
+ * Eine Ansicht beschreibt, was createChart zeichnet: Spalten für uPlot, Linien, Achse, Hintergrund und den Text unter dem Zeiger.
+ * Balken nennen dazu ihr Ende, damit der Zeiger den Balken trifft, über dem er steht.
+ */
+
+/** @param rhythm Hinweise auf unregelmäßigen Herzrhythmus, die das Diagramm hinterlegt */
+export function seriesView(series, rhythm = []) {
+  return series.aggregation === 'Sum' ? sumView(series) : lineView(series, rhythm);
+}
+
+function sumView(series) {
+  const columns = [series.time, series.value, series.min, series.max, series.sourceIndex];
+  return {
+    unit: series.unit,
+    data: columns.slice(0, 2),
+    lines: [bars(series, '--line')],
+    yRange: () => fromZero(series.value),
+    barEnd: start => barEnd(series, start),
+    drawBackground: plot => {
+      if (hasLimits(series)) {
+        drawLimits(plot, series);
+        drawLimitLines(plot, series.limits);
+      }
+    },
+    describe: index => describe(series, index, columns, []),
+  };
+}
+
+function lineView(series, rhythm) {
+  const hasTrend = series.trend.length > 0;
+  const columns = insertGaps(
+    series.time,
+    [series.value, series.min, series.max, series.sourceIndex, ...(hasTrend ? [series.trend] : [])],
+    series.longestGap,
+    series.bucketSeconds);
+  const hidden = { width: 0, points: { show: false } };
+  return {
+    unit: series.unit,
+    data: [...columns.slice(0, 4), ...(hasTrend ? [columns[5]] : [])],
+    // Mit Verlaufslinie treten die einzelnen Tage zurück.
+    lines: [
+      { ...line('--line', columns[0].length), ...(hasTrend ? { width: 1, alpha: 0.55 } : {}) },
+      hidden,
+      hidden,
+      ...(hasTrend ? [{ ...line('--second-line', Infinity), width: 2.5 }] : []),
+    ],
+    bands: [{ series: [3, 2], fill: color('--band') }],
+    yRange: (min, max) => padded(...includeLimits(min, max, series.limits)),
+    drawBackground: plot => {
+      drawLimits(plot, series);
+      drawLimitLines(plot, series.limits);
+      drawRhythm(plot, rhythm);
+    },
+    describe: index => describe(series, index, columns, rhythm),
+  };
+}
+
+/** Zwei Messreihen mit gleicher Einheit, die zusammen gelesen werden, zum Beispiel oberer und unterer Blutdruck. */
+export function pairView(upper, lower) {
+  const data = uPlot.join([upper, lower].map(s => insertGaps(s.time, [s.value], s.longestGap, s.bucketSeconds)));
+  const judge = (name, series, value) => {
+    const text = describeLimit(series, value);
+    return text && `, ${name}${text.slice(1)}`;
+  };
+  return {
+    unit: upper.unit,
+    data,
+    lines: [line('--line', data[0].length), line('--second-line', data[0].length)],
+    yRange: (min, max) => {
+      const [low, high] = includeLimits(min, max, upper.limits);
+      return padded(...includeLimits(low, high, lower.limits));
+    },
+    drawBackground: plot => [upper, lower].forEach(s => drawLimitLines(plot, s.limits)),
+    describe: index => {
+      const [high, low] = index == null ? [] : [data[1][index], data[2][index]];
+      if (high == null || low == null) {
+        return '';
+      }
+
+      return `${whenText(upper, data[0][index])}: ${Math.round(high)} zu ${Math.round(low)} ${upper.unit}${judge('oberer Wert', upper, high)}${judge('unterer Wert', lower, low)}`;
+    },
+  };
+}
+
+/** @param parts je Teil eines Balkens Beschriftung und Farbe, von unten nach oben */
+export function stackView(stack, parts) {
+  const { time: times, values } = stack;
+  const day = { ...stack, bucketSeconds: DAY };
+  // Jeder Teil reicht bis null hinunter und wird von den unteren übermalt, deshalb der höchste zuerst.
+  const heights = values.map((_, part) => times.map((__, i) => values.slice(0, part + 1).reduce((sum, v) => sum + v[i], 0))).reverse();
+  const perDay = stack.period !== 'Day' && !stack.isTotal ? 'je Tag ' : '';
+  return {
+    unit: stack.unit,
+    data: [times, ...heights],
+    lines: parts.map(part => bars(day, part.color)).reverse(),
+    yRange: () => fromZero(heights[0]),
+    barEnd: start => barEnd(day, start),
+    describe: index => (index == null ? ''
+      : `${whenText(stack, times[index])}: ${perDay}${parts.map((part, i) => `${part.label} ${valueWithUnit(values[i][index], stack.unit)}`).join(', ')}`),
+  };
+}
+
+const LANES = [['Deep', 'Tief'], ['Light', 'Leicht'], ['Rem', 'REM'], ['Awake', 'Wach']];
+
+/** Schlafphasen einer Nacht, je Phase eine Zeile. */
+export function stagesView(stages) {
+  const laneOf = kind => LANES.findIndex(([name]) => name === kind);
+  const shown = stages.filter(s => laneOf(s.kind) >= 0);
+  return {
+    unit: '',
+    height: 130,
+    data: [shown.map(s => s.start), shown.map(s => laneOf(s.kind) + 0.5)],
+    lines: [{ width: 0, points: { show: false }, paths: () => null }],
+    yRange: () => [0, LANES.length],
+    yAxis: { splits: () => LANES.map((_, i) => i + 0.5), values: () => LANES.map(([, label]) => label), grid: { show: false }, ticks: { show: false } },
+    barEnd: start => shown.findLast(s => s.start === start).end,
+    drawBackground: plot => {
+      const { ctx } = plot;
+      ctx.save();
+      for (const { start, end, kind } of shown) {
+        const left = plot.valToPos(start, 'x', true);
+        const top = plot.valToPos(laneOf(kind) + 0.9, 'y', true);
+        ctx.fillStyle = sleepColor(kind);
+        ctx.fillRect(left, top, Math.max(plot.valToPos(end, 'x', true) - left, 1), plot.valToPos(laneOf(kind) + 0.1, 'y', true) - top);
+      }
+
+      ctx.restore();
+    },
+    describe: index => (index == null ? '' : `${LANES[laneOf(shown[index].kind)][1]}, ${time(shown[index].start)} bis ${time(shown[index].end)}`),
+  };
+}
+
+/** Die Schlaffarben nutzen light-dark(), das nur der Browser selbst auflöst. */
+function sleepColor(kind) {
+  const probe = document.querySelector(`.key.${kind.toLowerCase()}`);
+  return getComputedStyle(probe).backgroundColor;
+}
+
+const fromZero = values => [0, values.reduce((max, v) => Math.max(max, v), 0) * 1.08 || 1];
+
+const line = (name, pointCount) => ({
+  stroke: color(name),
+  width: 1.5,
+  points: { show: pointCount < 60, size: 5, fill: color(name), filter: isolatedPoints },
+});
+
+const bars = (series, name) => ({
+  stroke: color(name),
+  fill: color(name),
+  width: 0,
+  points: { show: false },
+  paths: (plot, seriesIndex, from, to) => drawBars(plot, seriesIndex, from, to, start => barEnd(series, start)),
+});
 
 /**
  * Zwei Finger zoomen und verschieben zugleich: Der Zeitpunkt unter jedem Finger bleibt unter dem Finger.
@@ -191,60 +365,52 @@ function addTouchZoom(target, getRange, { onPreview, onZoom }) {
 }
 
 /**
- * @param rhythm Hinweise auf unregelmäßigen Herzrhythmus, die das Diagramm hinterlegt
+ * @param view aus seriesView, pairView, stackView oder stagesView
  * @param onZoom erhält Anfang und Ende des gewählten Bereichs
  * @param onPreview dasselbe laufend während einer Geste
  * @param onBack Doppelklick
+ * @param group Diagramme derselben Gruppe zeigen eine gemeinsame Zeitmarke
  */
-export function createChart(container, readout, series, range, rhythm, { onZoom, onPreview, onBack }) {
+export function createChart(container, readout, view, range, { onZoom, onPreview, onBack }, group = 'zeit') {
   let visible = range;
-  const columns = insertGaps(series);
-  const data = columns.slice(0, 4);
-  const isSum = series.aggregation === 'Sum';
-  const line = color('--line');
   const grid = { stroke: color('--grid'), width: 1 };
   const axis = { stroke: color('--muted'), grid, ticks: grid, font: '12px system-ui, sans-serif' };
-
-  const value = isSum
-    ? {
-      stroke: line,
-      fill: line,
-      width: 0,
-      points: { show: false },
-      paths: (plot, seriesIndex, from, to) => drawBars(plot, seriesIndex, from, to, series.bucketSeconds),
-    }
-    : { stroke: line, width: 1.5, points: { show: data[0].length < 60, size: 5, fill: line } };
-  const hidden = { width: 0, points: { show: false }, show: !isSum };
+  const size = () => ({ width: Math.max(container.clientWidth, 200), height: view.height ?? HEIGHT });
+  const barAt = seconds => {
+    const index = view.data[0].findLastIndex(start => start <= seconds);
+    return index >= 0 && seconds < view.barEnd(view.data[0][index]) ? index : null;
+  };
 
   const plot = new uPlot({
-    width: Math.max(container.clientWidth, 200),
-    height: HEIGHT,
+    ...size(),
     tzDate: seconds => uPlot.tzDate(new Date(seconds * 1000), 'Etc/UTC'),
     legend: { show: false },
     cursor: {
       y: false,
-      sync: { key: SYNC_KEY, filters: { pub: type => type === 'mousemove' || type === 'mouseleave' } },
+      sync: { key: group, filters: { pub: type => type === 'mousemove' || type === 'mouseleave' } },
       drag: { x: true, y: false, setScale: false },
       bind: { dblclick: () => () => onBack() },
+      ...(view.barEnd ? { points: { show: false }, dataIdx: (u, seriesIndex, index, seconds) => barAt(seconds) } : {}),
     },
     scales: {
       x: { range: () => [visible.from, visible.to] },
-      y: { range: (u, min, max) => (min == null ? [0, 1] : isSum ? [0, max * 1.08 || 1] : padded(...includeLimits(min, max, series.limits))) },
+      y: { range: (u, min, max) => (min == null ? [0, 1] : view.yRange(min, max)) },
     },
     axes: [
       { ...axis, size: 32, values: axisLabels },
       {
         ...axis,
         size: 58,
-        ...(series.unit === 'min' ? { incrs: MINUTE_STEPS } : {}),
-        values: (u, splits) => splits.map(v => (v == null ? '' : axisValue(v, series.unit))),
+        ...(view.unit === 'min' ? { incrs: MINUTE_STEPS } : {}),
+        values: (u, splits) => splits.map(v => (v == null ? '' : axisValue(v, view.unit))),
+        ...view.yAxis,
       },
     ],
-    series: [{}, value, hidden, hidden],
-    bands: isSum ? [] : [{ series: [3, 2], fill: color('--band') }],
+    series: [{}, ...view.lines],
+    bands: view.bands ?? [],
     hooks: {
-      drawClear: [u => hasLimits(series) && drawLimits(u, series), u => drawRhythm(u, rhythm)],
-      setCursor: [u => { readout.textContent = describe(series, u.cursor.left < 0 ? null : u.cursor.idx, data, columns[4], rhythm); }],
+      drawClear: [u => view.drawBackground?.(u)],
+      setCursor: [u => { readout.textContent = view.describe(u.cursor.left < 0 ? null : view.barEnd ? u.cursor.idxs[1] : u.cursor.idx); }],
       setSelect: [u => {
         const { left, width } = u.select;
         if (width > 4) {
@@ -252,7 +418,7 @@ export function createChart(container, readout, series, range, rhythm, { onZoom,
         }
       }],
     },
-  }, data, container);
+  }, view.data, container);
   addTouchZoom(plot.over, () => visible, { onPreview, onZoom });
 
   return {
@@ -260,7 +426,7 @@ export function createChart(container, readout, series, range, rhythm, { onZoom,
       visible = next;
       plot.setScale('x', { min: next.from, max: next.to });
     },
-    resize: () => plot.setSize({ width: Math.max(container.clientWidth, 200), height: HEIGHT }),
+    resize: () => plot.setSize(size()),
     destroy: () => plot.destroy(),
   };
 }
@@ -271,17 +437,17 @@ function padded(min, max) {
 }
 
 /** Ein Balken reicht über seinen ganzen Abschnitt. So bleibt die Breite auch bei Lücken richtig. */
-function drawBars(plot, seriesIndex, from, to, seconds) {
+function drawBars(plot, seriesIndex, from, to, endOf) {
   const path = new Path2D();
   const zero = plot.valToPos(0, 'y', true);
   for (let i = from; i <= to; i++) {
     const value = plot.data[seriesIndex][i];
-    if (value == null) {
+    if (!value) {
       continue;
     }
 
     const left = plot.valToPos(plot.data[0][i], 'x', true);
-    const right = plot.valToPos(plot.data[0][i] + seconds, 'x', true);
+    const right = plot.valToPos(endOf(plot.data[0][i]), 'x', true);
     const gap = Math.min((right - left) * 0.15, 6);
     const top = plot.valToPos(value, 'y', true);
     path.rect(left + gap / 2, top, Math.max(right - left - gap, 1), zero - top);

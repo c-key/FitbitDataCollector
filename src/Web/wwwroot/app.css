@@ -16,6 +16,7 @@
 
   /* Canvas kennt light-dark() nicht, deshalb stehen diese Farben einzeln. */
   --line: #0f766e;
+  --second-line: #7c3aed;
   --band: #0f766e33;
   --grid: #e3e8ea;
   --muted: #5c686e;
@@ -33,6 +34,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --line: #3fbfb3;
+    --second-line: #b79bff;
     --band: #3fbfb333;
     --grid: #2c3439;
     --muted: #9daab0;
@@ -73,6 +75,7 @@ header {
 
 h1, h2 { margin: 0; font-size: 1.1rem; }
 h2 { font-size: 1rem; }
+h3 { margin: 0; font-size: .95rem; }
 main { max-width: 1400px; margin: 0 auto; padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .spacer { flex: 1; }
 .toolbar { gap: 8px 16px; }
@@ -159,6 +162,9 @@ fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
 .u-select { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 #sleep svg { width: 100%; height: auto; font-size: 13px; fill: var(--text); }
+#sleep .night { cursor: pointer; }
+#sleep .hit { fill: transparent; }
+#sleep .night:hover .hit, #sleep .night:focus-visible .hit { fill: var(--background); }
 #sleep .grid { stroke: var(--border); }
 #sleep .axis { fill: var(--muted); font-size: 11px; }
 .legend { margin: 6px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -167,7 +173,61 @@ fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
 .light { background: var(--light); fill: var(--light); }
 .rem { background: var(--rem); fill: var(--rem); }
 .awake { background: var(--awake); fill: var(--awake); }
+.line { background: var(--line); }
+.second-line { background: var(--second-line); }
+.zone-1 { background: var(--zone-1); }
+.zone-2 { background: var(--zone-2); }
+.zone-3 { background: var(--zone-3); }
+.zone-4 { background: var(--zone-4); }
+.zone-5 { background: var(--zone-5); }
 .asleep { background: var(--asleep); fill: var(--asleep); }
+
+.legend > span:not(.key) { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; }
+.legend > span:not(.key) .key { margin-left: 0; flex: none; }
+.chart .legend { font-size: .9rem; }
+
+.figures { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 6px 0 0; font-size: .9rem; }
+.figures > div { display: flex; gap: 6px; }
+.figures dt { color: var(--muted); }
+.figures dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+#year-metric { min-width: 0; max-width: 100%; }
+#year-panel .scroll { margin-top: 10px; }
+#year-days svg { display: block; width: 100%; min-width: 700px; font-size: 10px; fill: var(--muted); }
+#year-days rect { cursor: pointer; }
+#year-days rect:hover { stroke: var(--text); }
+.level-none { fill: none; stroke: var(--border); }
+.level-0 { fill: var(--border); }
+.level-1 { --share: 28%; }
+.level-2 { --share: 52%; }
+.level-3 { --share: 76%; }
+.level-4 { --share: 100%; }
+:is(.level-1, .level-2, .level-3, .level-4) {
+  fill: color-mix(in srgb, var(--line) var(--share), var(--panel));
+  background: color-mix(in srgb, var(--line) var(--share), var(--panel));
+}
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cycle-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px 30px; margin: 12px 0; }
+.days :is(th, td) { padding: 2px; border: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.days th { color: var(--muted); font-weight: 400; font-size: .85rem; }
+table.days { max-width: 360px; }
+.days td > span { display: inline-block; width: 32px; line-height: 28px; border: 2px solid transparent; border-radius: 8px; }
+.days .today { font-weight: 700; text-decoration: underline; }
+.days .bleeding { background: var(--limit-high); color: var(--panel); }
+.days .expected { border: 2px dashed var(--limit-high); }
+.days .fertile { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.days .ovulation { border: 2px solid var(--second-line); }
+.days .ovulation.confirmed { background: var(--second-line); color: var(--panel); }
+#temperature svg { display: block; width: 100%; max-width: 720px; margin-top: 8px; font-size: 16px; fill: var(--muted); }
+#temperature .grid { stroke: var(--border); }
+#temperature .curve { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+#temperature .point { fill: var(--line); }
+#temperature .ovulation-day { stroke: var(--second-line); stroke-width: 2; stroke-dasharray: 5 4; }
+
+#night-dialog { max-width: 860px; width: calc(100% - 20px); }
+#night-charts { margin-block: 10px; }
+#night-charts .chart-head { margin-top: 8px; }
 
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; margin-top: 8px; }

@@ -1,6 +1,6 @@
 import { request } from './api.js';
+import { byId } from './dom.js';
 
-const byId = id => document.getElementById(id);
 const day = text => new Date(text).toLocaleDateString('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
 
 const count = (number, one, many) => `${number.toLocaleString('de-DE')} ${number === 1 ? one : many}`;

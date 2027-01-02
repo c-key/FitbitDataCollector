@@ -1,6 +1,6 @@
 import { post, put, request } from './api.js';
+import { byId, element } from './dom.js';
 
-const byId = id => document.getElementById(id);
 const account = new URLSearchParams(location.search).get('account') ?? '';
 const accountPath = `/api/accounts/${encodeURIComponent(account)}`;
 const path = `${accountPath}/settings`;
@@ -20,12 +20,6 @@ const text = value => value.toLocaleString('de-DE');
 function showMessage(error) {
   byId('message').textContent = error ? `Das hat nicht geklappt: ${error.message}` : '';
   byId('message').hidden = !error;
-}
-
-function element(name, properties, ...children) {
-  const created = Object.assign(document.createElement(name), properties);
-  created.append(...children);
-  return created;
 }
 
 function limitRow(key, limits) {

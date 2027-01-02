@@ -6,9 +6,11 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 - Ein Abruf holt nur, was in der Datenbank fehlt
 - Import aus [acht Apps](#dateien-importieren) für Gewicht, Blutdruck und Zyklus, mit Notizen und Symptomen
 - Werte aus mehreren Quellen bleiben alle gespeichert und [ergänzen sich im Diagramm](#mehrere-quellen)
+- Zu jedem Diagramm Durchschnitt, kleinster und größter Wert, bei Summen die Gesamtsumme
 - Warnbereiche, Grenzwerte und Pulszonen im Diagramm, je Konto einstellbar
+- Jahreskalender mit eingefärbten Tagen, jede Nacht einzeln mit Schlafphasen, Puls, HRV und SpO2
 - [Wochenbericht, auffällige Tage und Zusammenhänge](#wochenbericht-und-zusammenhänge) zwischen Messreihen
-- Vorhersage für Periode, fruchtbare Tage und Eisprung mit wählbarer Berechnung
+- Zykluskalender, Zyklusstatistik und Temperaturkurve, dazu die Vorhersage für Periode, fruchtbare Tage und Eisprung mit wählbarer Berechnung
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
 - GPS-Strecken als Form mit Höhe und Puls, ohne Karte und ohne fremde Server
 - EKGs von Google mit Kurve, Bericht zum Drucken und CSV, dazu Hinweise auf unregelmäßigen Herzrhythmus
@@ -218,6 +220,14 @@ Der Link „Einstellungen“ öffnet eine Seite für das gewählte Konto. Dort s
 
 Formeln und Skalen wirken auf Diagramme, Übersicht und CSV-Export. Die Datenbank behält die Werte der App. Zur Verhütung taugt keine der Berechnungen.
 
+### Diagramme lesen
+
+- Summen wie Schritte stehen bis 100 Tage als Tagesbalken, bis 550 Tage als Wochenbalken, darüber als Monatsbalken. Wochen- und Monatsbalken zeigen den Durchschnitt je Tag, bei Trainingswerten die Summe. Der Tagesdurchschnitt zählt den heutigen Tag nicht mit, weil er noch läuft.
+- Ruhepuls und HRV haben eine Verlaufslinie über 7 Tage, das Gewicht über 14 Tage. Fehlt mehr als eine Woche, sind beide Linien unterbrochen. Misst du seltener, gilt das Dreifache des üblichen Abstands.
+- Unter „Zusammengefasst“ in der Auswahl der Messreihen stehen Blutdruck mit oberem und unterem Wert sowie Pulszonen und Aktivzonen als gestapelte Balken. Hast du schon eine eigene Auswahl gespeichert, kreuze sie dort an.
+- Ein Klick auf eine Nacht bei den Schlafphasen zeigt sie einzeln, ein Klick auf einen Tag im Jahreskalender zeigt diesen Tag in allen Diagrammen.
+- Die Temperaturkurve erscheint nur, wenn es in den Zyklen Temperaturen gibt.
+
 ### Wochenbericht und Zusammenhänge
 
 Der Link „Auswertung“ öffnet eine Seite mit diesen Teilen:
@@ -269,6 +279,7 @@ Hell und dunkel haben eigene Farben, der Browser wählt nach der Einstellung des
 | `accent` | Links und Hervorhebungen, dazu `button` und `line`, wenn sie fehlen |
 | `button`, `buttonText` | Hervorgehobene Knöpfe |
 | `line`, `grid` | Diagramme |
+| `secondLine` | Verlaufslinie, unterer Blutdruckwert, Eisprung im Kalender |
 | `deep`, `light`, `rem`, `awake`, `asleep` | Schlafphasen |
 | `limitHigh`, `limitLow`, `warning` | Über der oberen Grenze, unter der unteren, Warnbereich davor |
 | `irregularRhythm` | Zeitraum eines Hinweises auf unregelmäßigen Herzrhythmus in der Pulskurve |

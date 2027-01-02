@@ -288,20 +288,22 @@ public sealed class SqliteHealthArchive(HealthDatabase database) : IHealthArchiv
             {
                 connection.Execute(
                     """
+                    DELETE FROM five_minutes WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end;
+                    INSERT INTO five_minutes (metric_id, local_ts, n, min, max, sum)
+                    SELECT metric_id, local_ts / 300 * 300, count(*), min(value), max(value), sum(value)
+                    FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end
+                    GROUP BY 1, 2;
+                    -- avg: Abschnitte statt Werte mitteln, damit eine Stunde mit dichterem Takt nicht mehr zählt als eine andere.
                     DELETE FROM daily WHERE metric_id = $id AND day = $day;
                     INSERT INTO daily (metric_id, day, n, min, max, avg, sum, cadence_seconds)
-                    SELECT metric_id, $day, count(*), min(value), max(value), avg(value), sum(value), (
+                    SELECT metric_id, $day, count(*), min(value), max(value), (
+                        SELECT avg(sum / n) FROM five_minutes WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end), sum(value), (
                         SELECT gap FROM (
                             SELECT local_ts - lag(local_ts) OVER (ORDER BY local_ts) AS gap
                             FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end)
                         WHERE gap > 0 GROUP BY gap ORDER BY count(*) DESC, gap LIMIT 1)
                     FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end
                     GROUP BY metric_id;
-                    DELETE FROM five_minutes WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end;
-                    INSERT INTO five_minutes (metric_id, local_ts, n, min, max, sum)
-                    SELECT metric_id, local_ts / 300 * 300, count(*), min(value), max(value), sum(value)
-                    FROM sample WHERE metric_id = $id AND local_ts >= $start AND local_ts < $end
-                    GROUP BY 1, 2;
                     """,
                     transaction,
                     ("$id", id),

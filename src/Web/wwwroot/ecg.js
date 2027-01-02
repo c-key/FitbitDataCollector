@@ -1,10 +1,10 @@
 import { request } from './api.js';
+import { byId } from './dom.js';
 import { ECG_RESULTS } from './ecg-result.js';
 import { loadRhythm } from './rhythm.js';
 import { svg } from './svg.js';
 import { DAY, date, number, time } from './time.js';
 
-const byId = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const account = query.get('account') ?? '';
 const name = query.get('name') ?? '';

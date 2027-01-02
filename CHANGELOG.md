@@ -15,9 +15,12 @@ Erste Version. Sie holt Gesundheitsdaten ab, speichert sie lokal in SQLite und z
 **Daten ansehen**
 
 - Diagramme mit Zoom, Sprung zu Tag, Woche, Monat oder Jahr, Warnbereichen, Grenzwerten und Pulszonen
+- Kennzahlen je Diagramm, Verlaufslinie für Gewicht, Ruhepuls und HRV, Wochen- und Monatsbalken für lange Zeiträume
+- Oberer und unterer Blutdruck in einem Diagramm, Pulszonen und Aktivzonen als gestapelte Balken
+- Einzelne Nacht mit Schlafphasen, Puls, HRV und SpO2, Jahreskalender mit eingefärbten Tagen
 - Wochenbericht, auffällige Tage und Zusammenhänge zwischen Messreihen
 - Schlafphasen, GPS-Strecken mit Höhe und Puls, EKG-Bericht zum Drucken, Hinweise auf unregelmäßigen Herzrhythmus
-- Vorhersage für Periode, fruchtbare Tage und Eisprung
+- Zykluskalender, Zyklusstatistik, Temperaturkurve und Vorhersage für Periode, fruchtbare Tage und Eisprung
 
 **Daten behalten**
 

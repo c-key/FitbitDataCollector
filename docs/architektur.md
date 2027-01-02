@@ -208,6 +208,17 @@ SQLite reicht. Messung mit 60 Tagen Puls im Sekundentakt (5,2 Mio. Werte) auf ei
 
 Diagramme lesen je nach Zeitraum aus drei Tabellen: `sample` mit allen Werten, `five_minutes` mit Abschnitten von 5 Minuten und ab 45 Tagen `daily` mit Tageswerten. Ohne `five_minutes` brauchte das Diagramm über 30 Tage 900 ms.
 
+Das Tagesmittel entsteht aus den Mitteln der Fünf-Minuten-Abschnitte, jeder Abschnitt zählt gleich. Aus den Einzelwerten läge der Puls an Trainingstagen zu hoch, weil die Uhr beim Training häufiger misst. Ältere Datenbanken rechnet eine Migration beim ersten Start um. Der Ruhepuls kommt fertig von der Quelle und ist nicht betroffen.
+
+`ChartData` baut auf `IHealthQueries` auf und rechnet alles, was ein Diagramm außer den Punkten braucht. Die Oberfläche zeichnet nur.
+
+| Endpunkt | Liefert |
+|---|---|
+| `/series` | Punkte, Takt der Balken (Tag, Woche, Monat), Kennzahlen, Verlaufslinie, längste Lücke, über die die Linie verbindet |
+| `/stack` | Mehrere Messreihen je Tag, Woche oder Monat für gestapelte Balken. Trainings zählen als Summe, alles andere als Tagesdurchschnitt |
+| `/year` | Tageswerte eines Jahres und die Grenzen der Farbstufen |
+| `/cycle` | Vorhersage, Statistik und bisherige Zyklen mit Temperaturen |
+
 ### Kompression
 
 Gemessen mit einem Jahr Puls im Sekundentakt (31,5 Mio. erfundene Werte). Verglichen sind eine Zeile je Wert wie heute und ein mit Deflate komprimierter Block je Stunde.

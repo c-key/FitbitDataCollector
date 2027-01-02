@@ -13,6 +13,7 @@ export const date = format({ weekday: 'short', day: '2-digit', month: '2-digit',
 export const shortDate = format({ weekday: 'short', day: '2-digit', month: '2-digit' });
 export const dayMonth = format({ day: '2-digit', month: '2-digit' });
 export const month = format({ month: 'short', year: '2-digit' });
+export const longMonth = format({ month: 'long', year: 'numeric' });
 export const time = format({ hour: '2-digit', minute: '2-digit' });
 export const dateTime = seconds => `${shortDate(seconds)} ${time(seconds)}`;
 export const isoDate = seconds => new Date(seconds * 1000).toISOString().slice(0, 10);
@@ -44,9 +45,9 @@ export function duration(minutes) {
   return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')} min`;
 }
 
-/** Minuten ab einer Stunde als Stunden und Minuten, alles andere mit seiner Einheit. */
+/** Minuten als Dauer, alles andere mit seiner Einheit. */
 export function valueWithUnit(value, unit) {
-  return unit === 'min' && value >= 60 ? duration(value) : `${number(value)} ${unit}`;
+  return unit === 'min' ? duration(value) : `${number(value)} ${unit}`;
 }
 
 export function number(value) {

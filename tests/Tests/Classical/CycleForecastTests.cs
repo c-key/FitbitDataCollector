@@ -168,6 +168,33 @@ public sealed class CycleForecastTests : IDisposable
         Assert.Contains(queries.GetMetrics(), m => m.Metric.Key == CycleKeys.BleedingLength);
     }
 
+    [Fact]
+    public void Entered_ovulation_replaces_the_calculated_one_of_its_cycle()
+    {
+        Save([.. Cycles(28, 28), .. Bleeding(0, 1), Point(15, CycleKeys.ConfirmedOvulation, 16)]);
+        _settings.Save(new PersonalSettings { OvulationMethod = OvulationMethod.FixedDays, LutealDays = 14 });
+
+        var history = _outlook.GetHistory();
+
+        Assert.Equal([Start, Start.AddDays(1)], history.Bleeding);
+        Assert.Equal([new(Start.AddDays(15), 16, true), new(Start.AddDays(28 + 13), 14, false)], history.Ovulations);
+        Assert.Equal(15, _outlook.Get(Start.AddDays(60))!.AverageOvulationDay);
+        Assert.Empty(history.Temperatures);
+    }
+
+    [Fact]
+    public void Temperatures_are_split_by_cycle()
+    {
+        int[] measured = [0, 1, 5, 28, 29, 56, 57, 60];
+        Save([.. Cycles(28, 28), .. measured.Select(d => Point(d, CycleKeys.Temperature, 36.5, hour: 7)), Point(15, CycleKeys.ConfirmedOvulation, 16)]);
+
+        var curves = _outlook.GetHistory().Temperatures;
+
+        // Der zweite Zyklus hat nur zwei Messungen, der dritte läuft noch.
+        Assert.Equal([(Start.AddDays(56), null, null), (Start, 28, 16)], curves.Select(c => (c.Start, c.Length, c.OvulationDay)));
+        Assert.Equal([1, 2, 5], curves[0].Values.Select(v => v.CycleDay));
+    }
+
     private static Func<ExpectedCycle, int> Offset(Func<ExpectedCycle, DateOnly> select) => c => select(c).DayNumber - Start.DayNumber;
 
     private static List<int> Numbers(string text) => [.. text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)];

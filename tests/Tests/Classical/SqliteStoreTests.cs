@@ -73,6 +73,20 @@ public sealed class SqliteStoreTests : IDisposable
     }
 
     [Fact]
+    public void Dense_values_during_training_do_not_raise_the_daily_average()
+    {
+        // Eine Stunde mit 60 bpm im Minutentakt, dann fünf Minuten Training mit 160 bpm im Sekundentakt.
+        var rest = Enumerable.Range(0, 60).Select(m => Point(Heart, Day.ToDateTime(new TimeOnly(8, 0)).AddMinutes(m), 60));
+        var training = Enumerable.Range(0, 300).Select(s => Point(Heart, Day.ToDateTime(new TimeOnly(9, 0)).AddSeconds(s), 160));
+        _archive.ReplaceDays(Heart, [.. rest, .. training]);
+        var expected = ((12 * 60) + 160) / 13.0;
+
+        Assert.Equal(expected, Assert.Single(DailyValues("heart_rate")), 6);
+        var start = Day.ToDateTime(TimeOnly.MinValue);
+        Assert.Equal(expected, _queries.GetSeries("heart_rate", start, start.AddDays(40), maxPoints: 10)!.Points.Average(p => p.Value), 0);
+    }
+
+    [Fact]
     public void New_metric_starts_the_fetch_of_its_type_again_and_keeps_the_values()
     {
         _archive.ReplaceDays(Steps, [At(Steps, 8, 0, 100)]);
@@ -96,9 +110,9 @@ public sealed class SqliteStoreTests : IDisposable
     [Theory]
     [InlineData(300)]
     [InlineData(3600)]
-    public void Condensed_values_match_the_original_ones(int bucket)
+    public void Every_five_minutes_count_the_same(int bucket)
     {
-        // Ungleich viele Werte je fünf Minuten: Ein Mittel aus Mitteln wäre hier falsch.
+        // Drei dichte Werte in den ersten fünf Minuten, einer in den nächsten.
         var start = Day.ToDateTime(new TimeOnly(8, 0));
         double[] values = [60, 62, 64, 100];
         int[] seconds = [0, 1, 2, 400];
@@ -107,8 +121,7 @@ public sealed class SqliteStoreTests : IDisposable
 
         var first = _queries.GetSeries("heart_rate", start, start.AddSeconds(bucket * 10), maxPoints: 10)!.Points[0];
 
-        var inBucket = values.Where((_, i) => seconds[i] < bucket).ToList();
-        Assert.Equal(new(start, inBucket.Average(), inBucket.Min(), inBucket.Max(), "Google"), first);
+        Assert.Equal(bucket == 300 ? new(start, 62, 60, 64, "Google") : new(start, (62 + 100) / 2.0, 60, 100, "Google"), first);
     }
 
     [Fact]

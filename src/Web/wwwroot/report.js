@@ -1,9 +1,9 @@
 import { request } from './api.js';
+import { byId } from './dom.js';
 import { loadRhythm } from './rhythm.js';
 import { svg } from './svg.js';
 import { DAY, date, dateTime, dayMonth, duration, endOfToday, isoDate, number } from './time.js';
 
-const byId = id => document.getElementById(id);
 const account = new URLSearchParams(location.search).get('account') ?? '';
 const path = name => `/api/accounts/${encodeURIComponent(account)}${name}`;
 const seconds = day => Date.parse(day) / 1000;

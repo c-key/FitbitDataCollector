@@ -7,6 +7,8 @@ internal sealed record StoredCycle(DateOnly Start, int Length, string Source)
 {
     public DateOnly End => Start.AddDays(Length);
 
+    public bool Contains(DateOnly day) => day >= Start && day < End;
+
     public bool Overlaps(StoredCycle other) => Start < other.End && other.Start < End;
 }
 

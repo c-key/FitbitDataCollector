@@ -74,7 +74,7 @@ public sealed class WeekReport(IHealthQueries queries, IRecordReader records)
             Summarize([.. nights.Where(n => n.Day < start)], FewestUsualDays));
     }
 
-    public static DateOnly StartOfWeek(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % DaysPerWeek));
+    public static DateOnly StartOfWeek(DateOnly day) => CalendarUnit.Week.StartOf(day);
 
     private static WeekMetric? Compare(Metric metric, bool isTotal, Dictionary<DateOnly, double> days, DateOnly start, int length)
     {

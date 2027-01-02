@@ -1,14 +1,43 @@
 import { post, put, remove, request } from './api.js';
-import { createChart } from './charts.js';
+import { createChart, pairView, seriesView, stackView } from './charts.js';
+import { renderCycle, resetCycle } from './cycle.js';
+import { byId, element } from './dom.js';
 import { loadRhythm } from './rhythm.js';
 import { ECG_RESULTS } from './ecg-result.js';
 import { openImport } from './import.js';
+import { showNight } from './night.js';
 import { renderSleep } from './sleep.js';
 import { showTrack } from './track.js';
 import { DAY, calendarPeriod, date, dateTime, duration, endOfToday, isoDate, number, startOfDay, valueWithUnit } from './time.js';
+import { connectYear, renderYear, resetYear } from './year.js';
 
-const byId = id => document.getElementById(id);
-const DEFAULT_METRICS = ['steps', 'heart_rate', 'resting_heart_rate', 'sleep_asleep', 'hrv_daily', 'weight'];
+const DEFAULT_METRICS = ['steps', 'heart_rate', 'resting_heart_rate', 'sleep_asleep', 'hrv_daily', 'weight', 'combined:blood_pressure', 'combined:heart_zones'];
+
+const zones = (prefix, parts) => parts.map(([key, label, number]) => ({ metric: `${prefix}${key}`, label, color: `--zone-${number}`, className: `zone-${number}` }));
+
+/** Diagramme aus mehreren Messreihen. Es gibt sie nur, wenn mindestens zwei davon Daten haben. */
+const COMBINED = [
+  {
+    key: 'combined:blood_pressure',
+    label: 'Blutdruck',
+    isPair: true,
+    parts: [
+      { metric: 'blood_pressure_systolic', label: 'Oberer Wert', className: 'line' },
+      { metric: 'blood_pressure_diastolic', label: 'Unterer Wert', className: 'second-line' },
+    ],
+  },
+  { key: 'combined:heart_zones', label: 'Zeit in Pulszonen', parts: zones('zone_', [['light', 'Leicht', 2], ['moderate', 'Moderat', 3], ['vigorous', 'Intensiv', 4], ['peak', 'Spitze', 5]]) },
+  { key: 'combined:active_zones', label: 'Aktivzonen', parts: zones('active_zone_minutes_', [['fat_burn', 'Fettverbrennung', 3], ['cardio', 'Cardio', 4], ['peak', 'Spitze', 5]]) },
+  { key: 'combined:active_minutes', label: 'Aktive Minuten', parts: zones('active_minutes_', [['light', 'Leicht', 2], ['moderate', 'Moderat', 3], ['vigorous', 'Intensiv', 4]]) },
+  {
+    key: 'combined:exercise_zones',
+    label: 'Training in Pulszonen',
+    parts: [
+      ...zones('exercise_zone_', [['light', 'Leicht', 2], ['moderate', 'Moderat', 3], ['vigorous', 'Intensiv', 4], ['peak', 'Spitze', 5]]),
+      ...zones('exercise_zone_', [1, 2, 3, 4, 5].map(n => [n, `Zone ${n}`, n])),
+    ],
+  },
+];
 const MIN_SPAN = 300;
 const MAX_SPAN = 20 * 365 * DAY;
 const START_TIMEOUT = 15_000;
@@ -66,12 +95,6 @@ const state = {
 
 const currentAccount = () => state.app.accounts.find(a => a.id === state.account);
 const accountPath = path => `/api/accounts/${encodeURIComponent(state.account)}/${path}`;
-
-function element(name, properties, ...children) {
-  const created = Object.assign(document.createElement(name), properties);
-  created.append(...children);
-  return created;
-}
 
 /** Zeigt Fehler aus Ereignissen an, statt sie in der Konsole zu verstecken. */
 const guarded = action => async (...args) => {
@@ -204,18 +227,28 @@ function selectedMetrics() {
   return state.metrics.filter(m => wanted.includes(m.key));
 }
 
+/** Die zusammengesetzten Diagramme, für die es genug Daten gibt, mit ihren vorhandenen Teilen. */
+const availableCombined = () => COMBINED
+  .map(combined => ({ ...combined, parts: combined.parts.filter(p => state.metrics.some(m => m.key === p.metric)) }))
+  .filter(({ parts }) => parts.length > 1);
+
+function selectedCombined() {
+  const wanted = storedKeys('metrics') ?? DEFAULT_METRICS;
+  return availableCombined().filter(c => wanted.includes(c.key));
+}
+
 function renderMetricPicker() {
-  const selected = new Set(selectedMetrics().map(m => m.key));
+  const selected = new Set([...selectedMetrics(), ...selectedCombined()].map(m => m.key));
+  const combined = availableCombined();
   const groups = Map.groupBy(state.metrics, m => m.group);
-  byId('metrics').replaceChildren(...[...groups].map(([group, metrics]) => element('fieldset', {},
+  const checkbox = ({ key }) => element('input', { type: 'checkbox', value: key, checked: selected.has(key), onchange: guarded(saveSelection) });
+  const overview = combined.length === 0 ? [] : [element('fieldset', {},
+    element('legend', { textContent: 'Zusammengefasst' }),
+    ...combined.map(c => element('label', {}, checkbox(c), element('span', { textContent: c.label }))))];
+  byId('metrics').replaceChildren(...overview, ...[...groups].map(([group, metrics]) => element('fieldset', {},
     element('legend', { textContent: group }),
     ...metrics.map(metric => element('label', { title: describeOrigin(metric) },
-      element('input', {
-        type: 'checkbox',
-        value: metric.key,
-        checked: selected.has(metric.key),
-        onchange: guarded(saveSelection),
-      }),
+      checkbox(metric),
       element('span', {}, metric.label, ...(metric.beta ? [' ', betaBadge()] : [])),
       element('small', { textContent: valueWithUnit(metric.lastDayValue, metric.unit) }))))));
 }
@@ -270,7 +303,10 @@ function sourceChoice(metric) {
 async function reload() {
   await loadMetrics();
   await loadData();
+  await loadYear();
 }
+
+const loadYear = () => renderYear(accountPath('year'), state.metrics);
 
 function saveSelection() {
   const keys = [...byId('metrics').querySelectorAll('input:checked')].map(input => input.value);
@@ -288,7 +324,12 @@ async function loadData() {
     ? metric.sources.map(({ source }) => ({ metric, source }))
     : [{ metric }]));
   const points = Math.min(Math.max(Math.round(byId('charts').clientWidth / 2), 200), 1200);
-  const [cycle, sleep, exercises, ecgs, rhythm, notes, ...series] = await Promise.all([
+  const loadSeries = (key, source) => request(accountPath(`series?metric=${encodeURIComponent(key)}&from=${from}&to=${to}&points=${points}${sourceQuery(source)}`));
+  const combined = selectedCombined();
+  const [pairsAndStacks, cycle, sleep, exercises, ecgs, rhythm, notes, ...series] = await Promise.all([
+    Promise.all(combined.map(({ isPair, parts }) => (isPair
+      ? Promise.all(parts.map(p => loadSeries(p.metric)))
+      : request(accountPath(`stack?${parts.map(p => `metric=${p.metric}`).join('&')}&from=${from}&to=${to}`))))),
     request(accountPath('cycle')),
     request(accountPath(`sleep?from=${from}&to=${to}`)),
     request(accountPath(`exercises?from=${from}&to=${to}`)),
@@ -296,7 +337,7 @@ async function loadData() {
     loadRhythm(state.account, from, to),
     request(accountPath(`notes?from=${from}&to=${to}`)),
     ...wanted.map(async ({ metric, source }) => ({
-      ...await request(accountPath(`series?metric=${encodeURIComponent(metric.key)}&from=${from}&to=${to}&points=${points}${sourceQuery(source)}`)),
+      ...await loadSeries(metric.key, source),
       source,
     })),
   ]);
@@ -306,23 +347,27 @@ async function loadData() {
     return;
   }
 
-  renderCharts(series, rhythm);
+  renderCharts([
+    ...series.map(s => seriesCard(s, rhythm)),
+    ...combined.map((c, i) => (c.isPair ? pairCard(c, pairsAndStacks[i]) : stackCard(c, pairsAndStacks[i]))),
+  ]);
   byId('sleep-panel').hidden = sleep.length === 0;
-  renderSleep(byId('sleep'), sleep);
+  renderSleep(byId('sleep'), sleep, guarded((nights, index) => showNight(accountPath('series'), state.metrics, nights, index)));
   renderExercises(exercises);
   renderElectrocardiograms(ecgs);
   renderRhythm(rhythm);
   renderNotes(notes);
-  renderCycle(cycle.outlook);
+  renderCycle(cycle);
 }
 
 const sourceQuery = source => (source ? `&source=${encodeURIComponent(source)}` : '');
 
-function renderCharts(allSeries, rhythm) {
+/** @param cards je Diagramm Kopfzeile, Ansicht und Fußzeile */
+function renderCharts(cards) {
   state.charts.forEach(chart => chart.destroy());
   state.charts = [];
   const container = byId('charts');
-  if (allSeries.length === 0) {
+  if (cards.length === 0) {
     container.replaceChildren(element('p', {
       className: 'panel',
       textContent: state.metrics.length === 0 ? 'Für dieses Konto gibt es noch keine Daten.' : 'Keine Messreihe ausgewählt.',
@@ -330,46 +375,99 @@ function renderCharts(allSeries, rhythm) {
     return;
   }
 
-  const { from, to } = state.range;
-  const days = `from=${isoDate(from)}&to=${isoDate(startOfDay(to - 1) + DAY)}`;
-  const cards = allSeries.map(series => {
-    const metric = state.metrics.find(m => m.key === series.key);
+  const placed = cards.map(({ title, extras = [], unit, link = [], view, footer }) => {
     const readout = element('span', { className: 'readout' });
-    const plot = element('div', { className: 'plot' });
+    const plot = element('div', { className: 'plot' }, ...(view ? [] : [element('p', { className: 'hint', textContent: 'Keine Daten in diesem Zeitraum.' })]));
     const card = element('article', { className: 'panel chart' },
       element('div', { className: 'chart-head' },
-        element('h2', { textContent: series.source ? `${series.label}, ${series.source}` : series.label }),
-        ...(metric?.beta ? [betaBadge()] : []),
-        ...sourceChoice(metric),
-        element('span', { className: 'unit', textContent: `${unitText(series)} ${bucketText(series)}` }),
-        readout,
-        element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}${sourceQuery(series.source)}`), textContent: 'CSV' })),
-      plot);
-    const marked = series.key === 'heart_rate' && series.time.length > 0 ? rhythm : [];
-    if (marked.length > 0) {
-      card.append(element('p', { className: 'hint' },
-        element('span', { className: 'rhythm-mark' }), 'Hinweis auf unregelmäßigen Herzrhythmus'));
-    }
-
-    return { card, plot, readout, series, marked };
+        element('h2', { textContent: title }), ...extras, element('span', { className: 'unit', textContent: unit }), readout, ...link),
+      plot,
+      ...(view ? footer : []));
+    return { card, readout, plot, view };
   });
-  container.replaceChildren(...cards.map(c => c.card));
-  state.charts = cards.filter(c => c.series.time.length > 0).map(c => createChart(c.plot, c.readout, c.series, state.range, c.marked, {
+  container.replaceChildren(...placed.map(p => p.card));
+  state.charts = placed.filter(p => p.view).map(p => createChart(p.plot, p.readout, p.view, state.range, {
     onZoom: guarded(setRange),
     onPreview: previewRange,
     onBack: guarded(zoomBack),
   }));
-  cards.filter(c => c.series.time.length === 0).forEach(c => c.plot.append(
-    element('p', { className: 'hint', textContent: 'Keine Daten in diesem Zeitraum.' })));
+}
+
+function seriesCard(series, rhythm) {
+  const { from, to } = state.range;
+  const days = `from=${isoDate(from)}&to=${isoDate(startOfDay(to - 1) + DAY)}`;
+  const metric = state.metrics.find(m => m.key === series.key);
+  const hasData = series.time.length > 0;
+  const marked = series.key === 'heart_rate' && hasData ? rhythm : [];
+  return {
+    title: series.source ? `${series.label}, ${series.source}` : series.label,
+    extras: [...(metric?.beta ? [betaBadge()] : []), ...sourceChoice(metric)],
+    unit: `${unitText(series)} ${bucketText(series)}`,
+    link: [element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}${sourceQuery(series.source)}`), textContent: 'CSV' })],
+    view: hasData ? seriesView(series, marked) : null,
+    footer: !hasData ? [] : [
+      figures(series),
+      ...(series.trend.some(v => v != null) ? [legend([{ className: 'second-line', text: `Verlauf, Durchschnitt über ${series.trendDays} Tage` }])] : []),
+      ...(marked.length > 0
+        ? [element('p', { className: 'hint' }, element('span', { className: 'rhythm-mark' }), 'Hinweis auf unregelmäßigen Herzrhythmus')]
+        : []),
+    ],
+  };
+}
+
+function pairCard({ label, parts }, allSeries) {
+  const hasData = allSeries.every(s => s.time.length > 0);
+  return {
+    title: label,
+    unit: `${allSeries[0].unit} ${bucketText(allSeries[0])}`,
+    view: hasData ? pairView(...allSeries) : null,
+    footer: [legend(parts.map(({ label: name, className }, i) => ({
+      className,
+      text: hasData ? `${name}: ${averageText(allSeries[i])}` : name,
+    })))],
+  };
+}
+
+function stackCard({ label, parts }, stack) {
+  const { unit } = state.metrics.find(m => m.key === parts[0].metric);
+  const values = stack.time.map((_, i) => stack.values.reduce((sum, v) => sum + v[i], 0));
+  const sum = stack.totals.reduce((total, v) => total + v, 0);
+  const share = value => (sum > 0 ? `, ${Math.round(value / sum * 100)} %` : '');
+  return {
+    title: label,
+    unit: `${unitText({ unit, value: values })} ${bucketText({ ...stack, aggregation: 'Sum' })}`,
+    view: values.length > 0 ? stackView({ ...stack, unit }, parts) : null,
+    footer: [
+      legend(parts.map(({ label: name, className }, i) => ({ className, text: `${name} ${valueWithUnit(stack.totals[i], unit)}${share(stack.totals[i])}` }))),
+    ],
+  };
+}
+
+const legend = entries => element('p', { className: 'legend' }, ...entries.map(({ className, text }) =>
+  element('span', {}, element('span', { className: `key ${className}` }), text)));
+
+const averageText = ({ summary: { average, min, max }, unit }) =>
+  `im Mittel ${valueWithUnit(average, unit)}, ${number(min)} bis ${valueWithUnit(max, unit)}`;
+
+/** Kennzahlen des gewählten Zeitraums. Bei Summen gelten sie je Tag, der laufende Tag zählt nur zur Gesamtsumme. */
+function figures({ summary: { average, min, max, total }, aggregation, unit }) {
+  const perDay = aggregation === 'Sum' ? ' je Tag' : '';
+  const values = [[`Durchschnitt${perDay}`, average], ['Minimum', min], ['Maximum', max], ['Summe', total]].filter(([, value]) => value != null);
+  return element('dl', { className: 'figures' }, ...values.map(([name, value]) =>
+    element('div', {}, element('dt', { textContent: name }), element('dd', { textContent: valueWithUnit(value, unit) }))));
 }
 
 const unitText = ({ unit, value }) => (unit === 'min' && value.some(v => v >= 60) ? 'h und min' : unit);
 
-function bucketText({ bucketSeconds, aggregation }) {
-  const width = bucketSeconds >= DAY ? 'Tag'
-    : bucketSeconds >= 3600 ? `${bucketSeconds / 3600} h`
-      : bucketSeconds >= 60 ? `${bucketSeconds / 60} min` : `${bucketSeconds} s`;
-  return `${aggregation === 'Sum' ? 'Summe' : 'Mittel'} je ${width}`;
+function bucketText({ bucketSeconds, aggregation, period, isTotal }) {
+  const kind = aggregation === 'Sum' ? 'Summe' : 'Mittel';
+  if (period) {
+    const width = { Day: 'Tag', Week: 'Woche', Month: 'Monat' }[period];
+    return period === 'Day' || isTotal ? `${kind} je ${width}` : `Tagesdurchschnitt je ${width}`;
+  }
+
+  const width = bucketSeconds >= 3600 ? `${bucketSeconds / 3600} h` : bucketSeconds >= 60 ? `${bucketSeconds / 60} min` : `${bucketSeconds} s`;
+  return `${kind} je ${width}`;
 }
 
 function renderExercises(exercises) {
@@ -425,36 +523,6 @@ function renderNotes(notes) {
     element('td', { textContent: note.source }))));
 }
 
-const decimal = value => value.toLocaleString('de-DE', { maximumFractionDigits: 1 });
-const span = (first, last) => (last ? `${day(first)} bis ${day(last)}` : `ab ${day(first)}`);
-
-/** Die Vorhersage gilt ab heute und hängt nicht vom gewählten Zeitraum ab. */
-function renderCycle(outlook) {
-  byId('cycle-panel').hidden = !outlook;
-  if (!outlook) {
-    return;
-  }
-
-  const { statistics, averageBleeding, averageLutealDays, margin, expected } = outlook;
-  byId('cycle-statistics').textContent = [
-    `${statistics.cycles} ${statistics.cycles === 1 ? 'Zyklus' : 'Zyklen'}, im Mittel ${decimal(statistics.averageLength)} Tage lang`,
-    `kürzester ${statistics.shortest}, längster ${statistics.longest} Tage`,
-    statistics.deviation != null && `Streuung ${decimal(statistics.deviation)} Tage`,
-    averageBleeding != null && `Blutung im Mittel ${decimal(averageBleeding)} Tage`,
-    averageLutealDays != null && `vom Eisprung bis zur nächsten Periode im Mittel ${decimal(averageLutealDays)} Tage`,
-  ].filter(Boolean).join(', ') + '.';
-  byId('cycle-table').hidden = expected.length === 0;
-  byId('cycle-expected').replaceChildren(...expected.map(cycle => element('tr', {}, ...[
-    day(cycle.start),
-    cycle.fertileFrom ? span(cycle.fertileFrom, cycle.fertileUntil) : 'kein Ergebnis',
-    cycle.ovulation ? day(cycle.ovulation) : 'kein Ergebnis',
-    day(cycle.nextPeriod) + (margin ? `, ± ${margin} ${margin === 1 ? 'Tag' : 'Tage'}` : ''),
-  ].map(textContent => element('td', { textContent })))));
-  byId('cycle-hint').textContent = expected.length === 0
-    ? 'Keine Vorhersage: Entweder liegt der letzte bekannte Beginn über 99 Tage zurück, oder der gewählten Formel fehlen eingetragene Eisprünge.'
-    : 'Eine Schätzung aus den bisherigen Zyklen, zur Verhütung nicht geeignet. Die Formeln wählst du in den Einstellungen.';
-}
-
 // --- Konto und Status
 
 async function loadMetrics() {
@@ -496,8 +564,7 @@ async function refreshStatus() {
   state.lastRun = run;
   const foundFirstData = state.metrics.length === 0 && status.types.some(t => t.lastSuccess);
   if (isNewRun || foundFirstData || finishedRecent) {
-    await loadMetrics();
-    await loadData();
+    await reload();
     await loadCadences();
   }
 }
@@ -638,8 +705,9 @@ async function openAccount(id) {
   byId('report').href = `/report.html?account=${encodeURIComponent(id)}`;
   byId('settings').href = `/settings.html?account=${encodeURIComponent(id)}`;
   byId('database').href = `/database.html?account=${encodeURIComponent(id)}`;
-  await loadMetrics();
-  await loadData();
+  resetCycle();
+  resetYear();
+  await reload();
   await refreshStatus();
 }
 
@@ -795,6 +863,12 @@ byId('choose-metrics').addEventListener('click', () => {
 // Den Knopf gibt es nur auf schmalen Bildschirmen, sonst ist die Datumsauswahl immer sichtbar.
 byId('choose-date').addEventListener('click', () => {
   byId('choose-date').ariaExpanded = String(byId('calendar').classList.toggle('open'));
+});
+connectYear(guarded, async at => {
+  byId('unit').value = 'day';
+  state.history = [];
+  await setRange(at, at + DAY, false);
+  byId('period').scrollIntoView();
 });
 byId('unit').addEventListener('change', guarded(showDate));
 byId('day').addEventListener('change', guarded(showDate));

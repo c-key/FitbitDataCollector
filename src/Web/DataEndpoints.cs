@@ -17,6 +17,7 @@ internal static class DataEndpoints
     private const string EcgTypeId = "electrocardiogram";
     private const int MaxNotes = 1000;
     private const int MaxTrackPoints = 1500;
+    private const int MaxStackedMetrics = 10;
     private static readonly DateOnly MinDay = new(2000, 1, 1);
     private static readonly DateOnly MaxDay = new(2200, 1, 1);
 
@@ -35,6 +36,8 @@ internal static class DataEndpoints
         api.MapGet("/metrics", GetMetrics);
         api.MapGet("/cadences", (Account account) => account.Queries.GetCadences());
         api.MapGet("/series", GetSeries);
+        api.MapGet("/stack", GetStack);
+        api.MapGet("/year", GetYear);
         api.MapGet("/sleep", GetSleep);
         api.MapGet("/exercises", GetExercises);
         api.MapGet("/notes", GetNotes);
@@ -45,7 +48,10 @@ internal static class DataEndpoints
             : Results.NotFound());
         api.MapGet("/ecg.csv", ExportElectrocardiogram);
         api.MapGet("/cycle", (Account account, TimeProvider time) =>
-            new { Outlook = account.Cycle.Get(DateOnly.FromDateTime(time.GetLocalNow().DateTime)) });
+        {
+            var outlook = account.Cycle.Get(Today(time));
+            return new { Outlook = outlook, History = outlook is null ? null : account.Cycle.GetHistory() };
+        });
         api.MapGet("/track/shape", GetTrackShape);
         api.MapGet("/track", (Account account, string name) => account.Queries.GetTrack(name) is { } tcx
             ? Results.File(Encoding.UTF8.GetBytes(tcx), "application/vnd.garmin.tcx+xml", "training.tcx")
@@ -57,7 +63,7 @@ internal static class DataEndpoints
     /// <summary>Ruft einen Zeitraum erneut ab, zum Beispiel weil die Quelle alte Werte geändert hat.</summary>
     private static IResult Reload(Account account, ReloadRequest request, TimeProvider time)
     {
-        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var today = Today(time);
         if (request.From > request.To || request.From < MinDay || request.To > today)
         {
             return Results.BadRequest(new { error = "Der Zeitraum muss in der Vergangenheit liegen und mit dem früheren Tag beginnen." });
@@ -120,7 +126,8 @@ internal static class DataEndpoints
         });
     }
 
-    private static IResult GetSeries(Account account, ChartLimits limits, string metric, long from, long to, int? points, string? source)
+    private static IResult GetSeries(
+        Account account, ChartLimits limits, TimeProvider time, string metric, long from, long to, int? points, string? source)
     {
         if (!TryGetRange(from, to, out _))
         {
@@ -128,12 +135,13 @@ internal static class DataEndpoints
         }
 
         var settings = account.Settings.Load();
-        var series = account.Queries.GetSeries(metric, FromSeconds(from), FromSeconds(to), Math.Clamp(points ?? 800, 10, 5000), source);
-        if (series is null)
+        var chart = account.Charts.GetSeries(metric, FromSeconds(from), FromSeconds(to), Math.Clamp(points ?? 800, 10, 5000), Today(time), source);
+        if (chart is null)
         {
             return Results.NotFound();
         }
 
+        var series = chart.Series;
         var sources = series.Points.Select(p => p.Source).Distinct().ToList();
         return Results.Ok(new
         {
@@ -142,6 +150,12 @@ internal static class DataEndpoints
             series.Metric.Unit,
             Aggregation = series.Metric.Aggregation.ToString(),
             series.BucketSeconds,
+            Period = chart.Unit?.ToString(),
+            chart.IsTotal,
+            LongestGap = chart.LongestGap?.TotalSeconds,
+            chart.Summary,
+            chart.TrendDays,
+            Trend = chart.Trend.Select(v => v is { } value ? Math.Round(value, 3) : (double?)null),
             Limits = limits.For(metric, settings),
             Zones = limits.ZonesFor(metric, settings),
             Time = series.Points.Select(p => ToSeconds(p.LocalTime)),
@@ -152,6 +166,35 @@ internal static class DataEndpoints
             // Je Punkt die Stelle in Sources. Bei nur einer Quelle wäre das immer 0.
             SourceIndex = sources.Count > 1 ? series.Points.Select(p => sources.IndexOf(p.Source)) : [],
         });
+    }
+
+    private static IResult GetStack(Account account, TimeProvider time, string[] metric, long from, long to)
+    {
+        if (!TryGetRange(from, to, out var range) || metric.Length is 0 or > MaxStackedMetrics)
+        {
+            return InvalidRange();
+        }
+
+        var stack = account.Charts.GetStack(metric, range, Today(time));
+        return Results.Ok(new
+        {
+            Period = stack.Unit.ToString(),
+            stack.IsTotal,
+            Time = stack.Bars.Select(b => ToSeconds(b.Start.ToDateTime(TimeOnly.MinValue))),
+            Totals = stack.Totals.Select(t => Math.Round(t, 3)),
+            Values = metric.Select((_, i) => stack.Bars.Select(b => Math.Round(b.Values[i], 3))),
+        });
+    }
+
+    private static IResult GetYear(Account account, string metric, int year)
+    {
+        if (year < MinDay.Year || year >= MaxDay.Year)
+        {
+            return InvalidRange();
+        }
+
+        var found = account.Charts.GetYear(metric, year);
+        return Results.Ok(new { Days = found.Days.Select(d => new { d.Day, Value = Math.Round(d.Value, 3) }), Steps = found.Steps.Select(s => Math.Round(s, 3)) });
     }
 
     private static IResult GetNotes(Account account, long from, long to) =>
@@ -324,6 +367,8 @@ internal static class DataEndpoints
     }
 
     private static IResult InvalidRange() => Results.BadRequest(new { error = "Ungültiger Zeitraum." });
+
+    private static DateOnly Today(TimeProvider time) => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
 
     private static DateTime FromSeconds(long seconds) => DateTime.SpecifyKind(DateTime.UnixEpoch.AddSeconds(seconds), DateTimeKind.Unspecified);
 

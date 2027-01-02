@@ -21,8 +21,10 @@ internal static class ReportMetrics
 
     /// <summary>Trainings gibt es nicht jeden Tag. Ein Tag ohne zählt als 0, und über die Woche zählt die Summe.</summary>
     public static bool IsPerSession(Metric metric) =>
-        metric.Aggregation == Aggregation.Sum
-        && (metric.Key == "training_load" || metric.Key.StartsWith("exercise_", StringComparison.Ordinal));
+        metric.Aggregation == Aggregation.Sum && IsPerSession(metric.Key);
+
+    /// <param name="sumKey">Schlüssel einer Messreihe, die Werte addiert.</param>
+    public static bool IsPerSession(string sumKey) => sumKey == "training_load" || sumKey.StartsWith("exercise_", StringComparison.Ordinal);
 
     /// <summary>Tageswerte mit 0 an Tagen ohne Training, frühestens ab dem ersten Tag mit Daten.</summary>
     public static Dictionary<DateOnly, double> ReadDays(IHealthQueries queries, MetricOverview metric, DayRange range)

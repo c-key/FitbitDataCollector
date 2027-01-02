@@ -18,6 +18,7 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
     [
         "daily-resting-heart-rate", "daily-heart-rate-variability", "daily-oxygen-saturation", "daily-respiratory-rate",
         "total-calories", "sleep", "exercise", "weight", "steps", "distance", "active-zone-minutes", "heart-rate",
+        "time-in-heart-rate-zone", "heart-rate-variability", "oxygen-saturation",
         "electrocardiogram", "irregular-rhythm-notification",
     ];
 
@@ -81,6 +82,11 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
             "total-calories" => [Single(("calories_total", Math.Round(2100 + (active ? 500 : 0) + (300 * load))))],
             "weight" => day.DayNumber % 3 == 0 ? [At(start.AddHours(7), 0, ("weight", 78 - (12 * person) + (2 * season) + (0.6 * load)))] : [],
             "sleep" => [CreateSleep(start, load)],
+            "time-in-heart-rate-zone" => [Single(
+                ("zone_light", Math.Round(140 + (80 * load))), ("zone_moderate", active ? Math.Round(25 + (15 * load)) : 0),
+                ("zone_vigorous", active ? Math.Round(20 - (8 * load)) : 0), ("zone_peak", active ? Math.Round(6 * load) : 0))],
+            "heart-rate-variability" or "oxygen-saturation" =>
+                Enumerable.Range(0, 72).Select(i => CreateNightValue(typeId, start.AddMinutes((5 * i) + 1), i, load, noise)),
             "exercise" => active ? [CreateExercise(start, load)] : [],
             "electrocardiogram" => day.DayNumber % 7 == 0 ? [CreateElectrocardiogram(start, load, noise)] : [],
             "irregular-rhythm-notification" => day.DayNumber % 14 == 0 ? [CreateRhythmNotification(start, noise)] : [],
@@ -113,9 +119,17 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
                 yield return At(time, 1, ("distance", steps * 0.00075));
                 break;
             case "active-zone-minutes" when exercising:
-                yield return At(time, 1, ("active_zone_minutes", 2));
+                yield return At(time, 1, ("active_zone_minutes", 2), (minute % 3 == 0 ? "active_zone_minutes_peak" : "active_zone_minutes_cardio", 2));
                 break;
         }
+    }
+
+    private static DataPoint CreateNightValue(string typeId, DateTime time, int index, double load, Random noise)
+    {
+        var wave = Math.Sin(index * 0.2);
+        return typeId == "oxygen-saturation"
+            ? At(time, 0, ("spo2", Math.Round(96.5 - load + wave + noise.NextDouble(), 1)))
+            : At(time, 0, ("hrv", Math.Round(48 - (12 * load) + (9 * wave) + (6 * noise.NextDouble()), 1)));
     }
 
     /// <summary>30 Sekunden mit erfundenen Herzschlägen: je eine Glockenkurve für P, Q, R, S und T.</summary>

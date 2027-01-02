@@ -1,4 +1,5 @@
 import { request } from './api.js';
+import { byId } from './dom.js';
 import { svg } from './svg.js';
 import { duration, number } from './time.js';
 
@@ -7,7 +8,6 @@ const SHAPE_HEIGHT = 360;
 const CURVE_HEIGHT = 110;
 const MARGIN = 12;
 
-const byId = id => document.getElementById(id);
 const plain = value => value.toLocaleString('de-DE', { maximumFractionDigits: 0 });
 
 /** Zeichnet die Form der Strecke. Ohne Karte verlässt keine Koordinate den Collector. */
