@@ -247,12 +247,12 @@ public class GarminParserTests
         var point = Assert.Single(Parse("exercise", $$$"""
             [{"activityId":12345678901,"activityName":{{{name}}},"activityType":{"typeKey":"running"},
               "startTimeGMT":"2026-07-15 16:00:00","startTimeLocal":"2026-07-15 18:00:00",
-              "duration":1800,"distance":5000,"calories":350,"averageHR":145,"vO2MaxValue":47}]
+              "duration":1800,"distance":5000,"calories":350,"averageHR":145,"vO2MaxValue":47,"hasPolyline":true}]
             """));
 
         var session = new GarminRecordReader().ReadExercise(Stored(point));
 
-        Assert.Equal(("12345678901", false), (point.Name, point.HasTrack));
+        Assert.Equal(("12345678901", true), (point.Name, point.HasTrack));
         Assert.Equal((5, 47), (Value(point, "exercise_distance"), Value(point, "vo2_max")));
         Assert.Equal(new ExerciseSession(Midnight.AddHours(18), title, 30, 5, 350, 145), session);
     }

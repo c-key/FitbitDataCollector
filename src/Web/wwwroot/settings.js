@@ -1,8 +1,9 @@
-import { put, request } from './api.js';
+import { post, put, request } from './api.js';
 
 const byId = id => document.getElementById(id);
 const account = new URLSearchParams(location.search).get('account') ?? '';
-const path = `/api/accounts/${encodeURIComponent(account)}/settings`;
+const accountPath = `/api/accounts/${encodeURIComponent(account)}`;
+const path = `${accountPath}/settings`;
 const LIMITS = [['low', 'Untere Grenze'], ['lowWarning', 'Untere Warnung'], ['highWarning', 'Obere Warnung'], ['high', 'Obere Grenze']];
 const ZONE_SHARES = [0.5, 0.6, 0.7, 0.8, 0.9];
 
@@ -11,6 +12,7 @@ let defaults = {};
 let bmiLimits = {};
 let ageScales = [];
 let birthYear = null;
+let source = '';
 
 const numberIn = input => (input.value === '' ? null : input.valueAsNumber);
 const text = value => value.toLocaleString('de-DE');
@@ -174,6 +176,71 @@ async function save(event) {
   }
 }
 
+function renderName(name) {
+  byId('title').textContent = `Einstellungen von ${name}`;
+  byId('name').value = name;
+  byId('delete-name').textContent = name;
+}
+
+async function rename(event) {
+  event.preventDefault();
+  byId('renamed').textContent = '';
+  showMessage(null);
+  try {
+    const name = byId('name').value.trim();
+    await put(accountPath, { name });
+    renderName(name);
+    byId('renamed').textContent = 'Umbenannt';
+  } catch (error) {
+    showMessage(error);
+  }
+}
+
+async function openDeletion() {
+  byId('delete-form').reset();
+  byId('delete-error').textContent = '';
+  byId('delete-submit').disabled = true;
+  byId('delete-dialog').showModal();
+  const { copies } = await request(`${accountPath}/storage/backup`).catch(() => ({ copies: [] }));
+  byId('delete-backups-label').hidden = copies.length === 0;
+  byId('delete-backups-text').textContent = copies.length === 1 ? 'Auch die Sicherung löschen' : `Auch die ${copies.length} Sicherungen löschen`;
+}
+
+async function deleteAccount(event) {
+  event.preventDefault();
+  byId('delete-submit').disabled = true;
+  byId('delete-error').textContent = '';
+  try {
+    const { revoked, filesDeleted, backupsDeleted } = await post(`${accountPath}/delete`, {
+      name: byId('delete-confirm').value, withBackups: byId('delete-backups').checked,
+    });
+    byId('delete-dialog').close();
+    byId('form').hidden = true;
+    byId('manage').hidden = true;
+    byId('title').textContent = 'Konto gelöscht';
+    byId('back').href = '/';
+    byId('message').hidden = false;
+    byId('message').textContent = [
+      'Das Konto ist gelöscht.',
+      !revoked && (source === 'Garmin'
+        ? 'Der Schlüssel gilt bei Garmin weiter, bis du ihn unter connect.garmin.com/app/settings/personalApiToken löschst.'
+        : 'Google hat den Widerruf nicht bestätigt, bitte unter myaccount.google.com/connections prüfen.'),
+      !filesDeleted && 'Ein Programm hält noch Dateien offen. Der Collector löscht sie beim nächsten Start.',
+      !backupsDeleted && 'Die Sicherungen ließen sich nicht löschen, der Grund steht im Protokoll. Bitte von Hand entfernen.',
+    ].filter(Boolean).join(' ');
+  } catch (error) {
+    byId('delete-error').textContent = error.message;
+    byId('delete-submit').disabled = false;
+  }
+}
+
+byId('rename-form').addEventListener('submit', rename);
+byId('delete').addEventListener('click', openDeletion);
+byId('delete-confirm').addEventListener('input', event => {
+  byId('delete-submit').disabled = event.target.value !== byId('delete-name').textContent;
+});
+byId('delete-form').addEventListener('submit', deleteAccount);
+byId('delete-cancel').addEventListener('click', () => byId('delete-dialog').close());
 byId('form').addEventListener('input', () => {
   markChanged();
   update();
@@ -183,13 +250,15 @@ byId('suggest-zones').addEventListener('click', suggestZones);
 byId('add-metric').addEventListener('change', addMetric);
 
 try {
-  const { accounts } = await request('/api/accounts');
+  const { accounts, isAdmin, demo } = await request('/api/accounts');
   const current = accounts.find(a => a.id === account);
   if (current) {
-    byId('title').textContent = `Einstellungen von ${current.name}`;
+    source = current.source;
+    renderName(current.name);
     byId('back').href = `/?account=${encodeURIComponent(account)}`;
     await load();
     byId('form').hidden = false;
+    byId('manage').hidden = demo || !isAdmin;
   } else {
     showMessage(new Error('Dieses Konto gibt es nicht.'));
   }

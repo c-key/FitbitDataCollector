@@ -125,6 +125,7 @@
           <tbody id="types"></tbody>
         </table>
       </div>
+      <p><button id="reload" type="button">Zeitraum neu laden …</button></p>
     </details>
   </main>
 
@@ -218,6 +219,36 @@ dotnet user-secrets set "Google:ClientSecret" "&lt;Client-Secret&gt;" --project 
       <div class="group">
         <button type="submit" class="primary" id="import-submit">Importieren</button>
         <button type="button" id="import-cancel">Schließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="track-dialog">
+    <h2 id="track-title"></h2>
+    <p id="track-readout" class="readout"></p>
+    <div id="track-shape"></div>
+    <div id="track-curves"></div>
+    <p class="hint">Norden ist oben. Der kleine Punkt ist der Start, der Kreis das Ziel.</p>
+    <div class="group">
+      <button type="button" id="track-close">Schließen</button>
+      <a id="track-download">TCX herunterladen</a>
+    </div>
+  </dialog>
+
+  <dialog id="reload-dialog">
+    <form method="dialog" id="reload-form">
+      <h2>Zeitraum neu laden</h2>
+      <p>Der Collector holt diese Tage noch einmal. Das hilft, wenn die Quelle ältere Werte geändert hat. Neue Werte ersetzen die alten. Liefert die Quelle für einen Tag nichts mehr, bleiben die gespeicherten Werte.</p>
+      <label>Von <input id="reload-from" type="date" min="2000-01-01" required></label>
+      <label>Bis <input id="reload-to" type="date" min="2000-01-01" required></label>
+      <label>Datentyp
+        <select id="reload-type"></select>
+      </label>
+      <p>Ein Jahr Puls kann eine Stunde dauern, einzelne Wochen wenige Minuten.</p>
+      <p id="reload-error" class="error" role="alert"></p>
+      <div class="group">
+        <button type="submit" class="primary">Neu laden</button>
+        <button type="button" id="reload-cancel">Abbrechen</button>
       </div>
     </form>
   </dialog>

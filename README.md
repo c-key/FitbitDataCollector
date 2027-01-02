@@ -10,6 +10,8 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 - [Wochenbericht, auffällige Tage und Zusammenhänge](#wochenbericht-und-zusammenhänge) zwischen Messreihen
 - Vorhersage für Periode, fruchtbare Tage und Eisprung mit wählbarer Berechnung
 - Aktivität, Training mit GPS, Schlaf, Vitalwerte, Körperwerte und Ernährung
+- GPS-Strecken als Form mit Höhe und Puls, ohne Karte und ohne fremde Server
+- [Automatische Sicherung](#sichern-und-wiederherstellen) in einen Ordner deiner Wahl
 - CSV-Export, lesbare SQL-Sichten und das Original-JSON für eigene Auswertungen
 - Seite mit dem Zustand der Datenbank und Hinweisen zur Pflege
 - [Android-App](android/README.md), die eine exportierte Datenbank in Health Connect schreibt
@@ -18,7 +20,7 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 Fitbit hat seine eigene Web API abgeschaltet, deshalb nutzt das Projekt den Nachfolger von Google.
 Das Projekt ist kein Produkt von Google, Fitbit oder Garmin und kein Medizinprodukt.
 
-**Stand:** Der Abruf bei Garmin läuft mit einem echten Konto. Bei Google ist er nur gegen nachgestellte Antworten getestet. Der Import ist mit nachgebauten Dateien getestet, nicht mit echten Exporten. Die Android-App ist noch auf keinem Gerät gelaufen.
+**Stand:** Der Abruf bei Garmin läuft mit einem echten Konto, GPS-Strecken von dort sind noch nicht geprüft. Bei Google ist er nur gegen nachgestellte Antworten getestet. Der Import ist mit nachgebauten Dateien getestet, nicht mit echten Exporten. Die Android-App ist noch auf keinem Gerät gelaufen.
 Siehe [offene Punkte](docs/offene-punkte.md).
 
 ## Ausprobieren ohne Konto
@@ -156,7 +158,11 @@ Wer den Rechner verwaltet, auf dem die Anwendung läuft, kann die Datenbanken tr
 
 ## Einstellungen
 
-Wie weit der Abruf zurückreicht, bestimmt `Collector:HistoryStart`. Er holt zuerst die letzten 90 Tage und danach ältere Tage rückwärts. Den Fortschritt zeigen die Oberfläche und die Konsole. Welche Messreihen es gibt, steht in [docs/messreihen.md](docs/messreihen.md).
+Wie weit der Abruf zurückreicht, bestimmt `Collector:HistoryStart`. Er holt zuerst die letzten 90 Tage und danach ältere Tage rückwärts. Den Fortschritt zeigen die Oberfläche und die Konsole. Dauert das länger als `Collector:SyncIntervalMinutes`, holt er zwischendurch die neuesten Tage.
+
+Hat die Quelle ältere Werte geändert, lädt „Zeitraum neu laden …“ unter „Stand der Datentypen“ die gewählten Tage noch einmal. Liefert die Quelle für einen Tag nichts mehr, bleiben die gespeicherten Werte stehen.
+
+Welche Messreihen es gibt, steht in [docs/messreihen.md](docs/messreihen.md).
 
 Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als Argument (`--Collector:HistoryStart=…`) oder in `appsettings.json`.
 
@@ -167,6 +173,9 @@ Als Umgebungsvariable mit doppeltem Unterstrich (`Collector__HistoryStart`), als
 | `Collector:HistoryStart` | drei Jahre zurück | Ältester Tag, z. B. `2020-01-01`. Gilt für alle Konten. Google setzt keine Grenze, Garmin liefert Verläufe innerhalb eines Tages erst ab 1. Juli 2026 |
 | `Collector:SyncIntervalMinutes` | 60 | Abstand der Abrufe |
 | `Collector:LateDataDays` | 7 | So viele Tage liest der erste Abruf eines Tages erneut, weil die Quellen Daten nachliefern |
+| `Collector:Backup:Directory` | leer | Ordner für [Sicherungen](#sichern-und-wiederherstellen). Leer heißt: keine automatische Sicherung |
+| `Collector:Backup:IntervalDays` | 7 | Abstand der Sicherungen in Tagen |
+| `Collector:Backup:Keep` | 4 | So viele Sicherungen bleiben je Konto liegen |
 | `Collector:Password` | leer | Passwort des Verwalters, Pflicht für Zugriffe aus dem Netz |
 | `Collector:Theme` | leer | Eigene Farben, siehe [unten](#farben-anpassen) |
 | `Collector:Limits` | siehe `appsettings.json` | Warn- und Grenzwerte, siehe [unten](#warnbereiche-und-pulszonen) |
@@ -263,6 +272,8 @@ Eine einzelne Quelle zeigt `v_daily` mit `AND source = 'openScale'`. BMI und Eis
 
 Lesen geht auch, während die Anwendung läuft.
 
+**Strecken:** Trainings mit GPS haben in der Liste den Knopf „Strecke“. Er zeigt die Form der Strecke, Höhe und Puls. Dort lässt sie sich auch als TCX herunterladen. Ein Lauf holt höchstens 50 Strecken, bei vielen alten Trainings dauert es deshalb einige Stunden.
+
 **Export:** Der Knopf „Export“ lädt alle Daten eines Kontos als eine Datei herunter. Mit Passwort entsteht ein mit AES-256 verschlüsseltes ZIP, ohne Passwort eine lesbare SQLite-Datei.
 
 **Zustand:** Der Link „Datenbank“ zeigt Dateigröße, Wachstum, Zeitraum und Anzahl der Werte je Messreihe. „Prüfen“ sucht nach Schäden und misst, wie viel Platz das Aufräumen freigibt. „Aufräumen“ führt `VACUUM` aus. Nötig ist das selten, [Messwerte](docs/architektur.md#wartung) stehen in der Architektur.
@@ -272,13 +283,36 @@ Lesen geht auch, während die Anwendung läuft.
 - Die Anwendung spricht nur mit Google und Garmin, und mit Garmin nur, wenn ein Konto es nutzt. Es gibt keine Telemetrie, und der Browser lädt nichts von fremden Servern.
 - Bei Google fragt sie nur Leserechte an. Ein Garmin-Schlüssel kennt keine Abstufung, die Anwendung liest damit nur.
 - Importierte Dateien liest der Collector direkt ein und speichert sie nicht.
+- GPS-Strecken zeigen zum Beispiel, wo du wohnst. Sie liegen mit Koordinaten in der Datenbank, im Export und in den Sicherungen. Die Ansicht im Browser bekommt nur Abstände zum Start und lädt keine Karte.
 - Trainings von Garmin enthalten im Original-JSON die Koordinaten des Startpunkts.
 - Den Datenordner darf nur dein Benutzerkonto lesen. Die Datenbanken sind **nicht verschlüsselt**, Google-Tokens und Garmin-Schlüssel schon.
 - Ein Kontozugang sieht nur das eigene Konto, der Verwalter alle.
 
-**Sichern:** Anwendung beenden und den Datenordner kopieren. Ohne den Ordner `keys` musst du dich nur neu mit Google verbinden oder den Garmin-Schlüssel neu eintragen.
+**Konto umbenennen oder löschen:** Der Verwalter findet beides unten auf der Seite „Einstellungen“. Das Löschen entfernt Datenbank, Zugang und Verbindung, Sicherungen nur auf Wunsch.
 
-**Konto entfernen:** in der Oberfläche auf „Trennen“ klicken, Anwendung beenden, Ordner des Kontos löschen.
+## Sichern und wiederherstellen
+
+Mit `Collector:Backup:Directory` sichert der Collector jedes Konto alle 7 Tage in einen eigenen Unterordner und behält die letzten 4 Kopien:
+
+```powershell
+dotnet user-secrets set "Collector:Backup:Directory" "D:\Sicherung\Health" --project src/Web
+```
+
+„Jetzt sichern“ auf der Seite „Datenbank“ legt sofort eine Kopie an. Je Tag gibt es eine.
+
+- Die Kopien sind **nicht verschlüsselt**. Nimm einen Ordner, den nur du lesen kannst.
+- Liegt der Ordner auf demselben Laufwerk wie die Daten, schützt er nicht vor einem Ausfall des Laufwerks.
+- Google-Token und Garmin-Schlüssel sind nicht enthalten.
+
+Wiederherstellen:
+
+1. Anwendung beenden.
+2. Im Datenordner unter `accounts` den Ordner mit der Kennung des Kontos öffnen oder neu anlegen. Die Kennung ist der Name des Unterordners in der Sicherung.
+3. Vorhandene Dateien `health.db`, `health.db-wal` und `health.db-shm` dort wegräumen.
+4. `account.json` und die gewünschte `health-<Datum>.db` hineinkopieren, letztere als `health.db`.
+5. Anwendung starten und das Konto neu verbinden, falls die Oberfläche „Nicht verbunden“ zeigt.
+
+Ohne automatische Sicherung: Anwendung beenden und den Datenordner kopieren. Fehlt darin der Ordner `keys`, musst du das Konto nur neu verbinden.
 
 ## Entwickeln
 

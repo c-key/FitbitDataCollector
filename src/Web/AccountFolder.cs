@@ -17,7 +17,11 @@ internal sealed record AccountProfile(string Name, [property: JsonPropertyName("
 /// <summary>Alles zu einem Konto liegt in einem eigenen Ordner: Profil, Datenbank und verschlüsselte Zugangsdaten.</summary>
 internal sealed class AccountFolder
 {
-    private const string ProfileFile = "account.json";
+    public const string ProfileFile = "account.json";
+
+    /// <summary>Ersetzt das Profil eines gelöschten Kontos, dessen Ordner noch da ist.</summary>
+    private const string DeletedFile = "account.deleted";
+    private const int DeleteAttempts = 25;
 
     private readonly string _path;
     private readonly Lock _lock = new();
@@ -33,6 +37,8 @@ internal sealed class AccountFolder
     public AccountProfile Profile { get; private set; }
 
     public string DirectoryPath => _path;
+
+    public string ProfilePath => Path.Combine(_path, ProfileFile);
 
     public string DatabasePath => Path.Combine(_path, "health.db");
 
@@ -51,6 +57,22 @@ internal sealed class AccountFolder
            select new AccountFolder(path, profile),
     ];
 
+    /// <summary>Räumt Ordner weg, bei denen das Löschen nicht zu Ende kam.</summary>
+    public static void DeleteLeftovers(string root)
+    {
+        foreach (var path in Directory.EnumerateDirectories(root).Where(p => File.Exists(Path.Combine(p, DeletedFile))))
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Ein anderes Programm hält eine Datei offen. Der nächste Start versucht es wieder.
+            }
+        }
+    }
+
     public static AccountFolder Create(string root, string id, string name, SourceKind source)
     {
         var path = Path.Combine(root, id);
@@ -65,10 +87,42 @@ internal sealed class AccountFolder
         lock (_lock)
         {
             var profile = change(Profile);
-            var file = Path.Combine(_path, ProfileFile);
-            File.WriteAllBytes(file + ".tmp", JsonSerializer.SerializeToUtf8Bytes(profile));
-            File.Move(file + ".tmp", file, overwrite: true);
+            File.WriteAllBytes(ProfilePath + ".tmp", JsonSerializer.SerializeToUtf8Bytes(profile));
+            File.Move(ProfilePath + ".tmp", ProfilePath, overwrite: true);
             Profile = profile;
+        }
+    }
+
+    public void MarkDeleted()
+    {
+        lock (_lock)
+        {
+            File.Move(ProfilePath, Path.Combine(_path, DeletedFile), overwrite: true);
+        }
+    }
+
+    /// <summary>Löscht den Ordner. Eine Abfrage, die gerade noch läuft, hält die Datenbank unter Windows kurz gesperrt.</summary>
+    /// <param name="releaseFiles">Gibt vorgehaltene Dateien frei, vor jedem Versuch.</param>
+    public async Task DeleteAsync(Action releaseFiles)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            releaseFiles();
+            try
+            {
+                // Die Markierung verschwindet zuletzt, sonst bliebe nach einem Abbruch ein Ordner ohne Hinweis stehen.
+                foreach (var file in Directory.EnumerateFiles(_path).Where(f => Path.GetFileName(f) != DeletedFile))
+                {
+                    File.Delete(file);
+                }
+
+                Directory.Delete(_path, recursive: true);
+                return;
+            }
+            catch (Exception exception) when (attempt < DeleteAttempts && exception is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+            }
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using HealthDataCollector.Sqlite;
 
 namespace HealthDataCollector.Web;
@@ -26,6 +27,33 @@ internal static class DatabaseEndpoints
             account.Maintenance.Compact();
             return Results.NoContent();
         }));
+        api.MapGet("/backup", (Account account, ClaimsPrincipal user, AccountAccess access) => new
+        {
+            Enabled = account.Backup.IsEnabled,
+            account.Backup.IntervalDays,
+            account.Backup.Keep,
+            // Pfade auf dem Rechner gehen nur den Verwalter etwas an.
+            Directory = account.Backup.IsEnabled && access.IsAdmin(user) ? account.Backup.DirectoryPath : null,
+            LastError = Reason(account.Backup.LastError, access.IsAdmin(user)),
+            Copies = account.Backup.GetCopies(),
+        });
+        api.MapPost("/backup", (Account account, ClaimsPrincipal user, AccountAccess access) =>
+        {
+            if (!account.Backup.IsEnabled)
+            {
+                return Conflict("Es ist kein Ordner für Sicherungen eingestellt.");
+            }
+
+            try
+            {
+                account.Backup.Create();
+                return Results.NoContent();
+            }
+            catch (BackupException exception)
+            {
+                return Conflict($"Die Sicherung ist gescheitert: {Reason(exception.Message, access.IsAdmin(user))}");
+            }
+        });
     }
 
     internal static IReadOnlyList<string> Hints(StorageState state, long? diskFree)
@@ -58,6 +86,9 @@ internal static class DatabaseEndpoints
             ? Conflict("Auf dem Laufwerk ist zu wenig Platz frei. Nötig ist das Doppelte der Dateigröße.")
             : action();
     }
+
+    /// <summary>Fehlermeldungen des Betriebssystems enthalten Pfade.</summary>
+    private static string? Reason(string? error, bool isAdmin) => error is null || isAdmin ? error : "Den Grund sieht der Verwalter.";
 
     private static long RequiredSpace(long bytes) => bytes * 2;
 

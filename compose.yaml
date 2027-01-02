@@ -9,10 +9,14 @@ services:
     environment:
       TZ: Europe/Berlin
       # Eigener Name hinter einem Reverse Proxy: AllowedHosts: health.example.net
+      # Automatische Sicherung, zusammen mit dem Volume unten einschalten.
+      # Collector__Backup__Directory: /backup
     volumes:
       - data:/data
       # Getrennt von den Daten, damit ein Backup von /data Google-Token und Garmin-Schlüssel nicht lesbar macht.
       - keys:/keys
+      # Ordner auf dem Docker-Rechner. Benutzer 1654 braucht dort Schreibrecht.
+      # - ./backup:/backup
     secrets:
       - Google__ClientId
       - Google__ClientSecret

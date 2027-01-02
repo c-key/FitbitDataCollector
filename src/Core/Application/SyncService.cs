@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
 
@@ -5,7 +6,8 @@ namespace HealthDataCollector.Core.Application;
 
 /// <param name="HistoryStart">Bis zu diesem Tag lädt der Abruf alte Daten nach.</param>
 /// <param name="LateDataDays">So viele Tage vor dem letzten Tag mit Daten liest der erste Lauf eines Tages erneut.</param>
-public sealed record SyncSettings(DateOnly HistoryStart, int LateDataDays);
+/// <param name="RecentInterval">So oft holt ein langer Lauf zwischendurch die neuesten Tage.</param>
+public sealed record SyncSettings(DateOnly HistoryStart, int LateDataDays, TimeSpan RecentInterval);
 
 public enum SyncOutcome
 {
@@ -23,6 +25,9 @@ public enum SyncPhase
     /// <summary>Die neuesten Tage aller Datentypen.</summary>
     Recent,
 
+    /// <summary>Ein Zeitraum, den jemand erneut angefordert hat.</summary>
+    Reload,
+
     /// <summary>Ältere Tage, rückwärts.</summary>
     History,
 
@@ -34,7 +39,10 @@ public enum SyncPhase
 /// <param name="Percent">Erledigter Anteil der Phase, gemessen an der Zahl der Abschnitte.</param>
 public sealed record SyncStep(SyncPhase Phase, string DataTypeId, DayRange? Range, int Percent);
 
-/// <summary>Anwendungsfall „Daten abrufen“: erst das Neue für alle Datentypen, dann die Historie rückwärts.</summary>
+/// <summary>
+/// Anwendungsfall „Daten abrufen“: erst das Neue für alle Datentypen, dann angeforderte Zeiträume, dann die Historie rückwärts.
+/// Die Historie kann Stunden dauern, deshalb holt der Lauf das Neue zwischendurch erneut.
+/// </summary>
 public sealed class SyncService(
     IHealthSource source,
     ITrackSource tracks,
@@ -46,7 +54,10 @@ public sealed class SyncService(
     private const string ExerciseTypeId = "exercise";
 
     private readonly SemaphoreSlim _running = new(1, 1);
+    /// <summary>Was vom angeforderten Zeitraum je Datentyp noch fehlt. Bleibt nach einer Unterbrechung für den nächsten Lauf stehen.</summary>
+    private readonly ConcurrentDictionary<string, DayRange> _reload = new();
     private volatile SyncStep? _currentStep;
+    private DateTimeOffset _recentFetchedAt;
 
     /// <summary>Was gerade abgerufen wird, null im Leerlauf.</summary>
     public SyncStep? CurrentStep => _currentStep;
@@ -57,6 +68,27 @@ public sealed class SyncService(
     public DateOnly HistoryStart => settings.HistoryStart;
 
     public void Dispose() => _running.Dispose();
+
+    /// <summary>Merkt einen Zeitraum vor. Der laufende oder nächste Lauf fragt ihn erneut ab, auch wenn er schon abgerufen ist.</summary>
+    /// <returns>false, solange ein anderer Zeitraum offen ist.</returns>
+    public bool TryRequestReload(DayRange range, IReadOnlyCollection<string> dataTypeIds)
+    {
+        ArgumentNullException.ThrowIfNull(dataTypeIds);
+        lock (_reload)
+        {
+            if (!_reload.IsEmpty)
+            {
+                return false;
+            }
+
+            foreach (var id in dataTypeIds)
+            {
+                _reload[id] = range;
+            }
+
+            return true;
+        }
+    }
 
     public async Task<SyncOutcome> RunAsync(CancellationToken cancellationToken)
     {
@@ -79,8 +111,9 @@ public sealed class SyncService(
             }
 
             var failed = new HashSet<string>();
-            await FetchPhaseAsync(SyncPhase.Recent, types, failed, PlanRecent, cancellationToken);
-            await FetchPhaseAsync(SyncPhase.History, types, failed, PlanHistory, cancellationToken);
+            await FetchRecentAsync(types, failed, cancellationToken);
+            await ReloadAsync(types, failed, cancellationToken);
+            await FetchHistoryAsync(types, failed, cancellationToken);
             await FetchTracksAsync(cancellationToken);
             return SyncOutcome.Completed;
         }
@@ -105,31 +138,97 @@ public sealed class SyncService(
         }
     }
 
+    private async Task FetchRecentAsync(IReadOnlyList<DataType> types, HashSet<string> failed, CancellationToken cancellationToken)
+    {
+        var today = Today();
+        await FetchPhaseAsync(SyncPhase.Recent, types, failed, t => PlanRecent(t, today), (t, c) => Include(t, c, today), null, cancellationToken);
+        _recentFetchedAt = time.GetUtcNow();
+    }
+
+    /// <summary>Der Fortschritt bleibt unverändert: Ein Zeitraum vor dem bisher abgerufenen ließe sonst eine Lücke als erledigt erscheinen.</summary>
+    private async Task ReloadAsync(IReadOnlyList<DataType> types, HashSet<string> failed, CancellationToken cancellationToken)
+    {
+        lock (_reload)
+        {
+            if (_reload.IsEmpty)
+            {
+                return;
+            }
+        }
+
+        await FetchPhaseAsync(
+            SyncPhase.Reload,
+            [.. types.Where(t => !failed.Contains(t.Id))],
+            failed,
+            t => _reload.TryGetValue(t.Id, out var open) ? [.. open.ChunksAscending(t.ChunkDays)] : [],
+            (t, c) => _reload[t.Id] = _reload[t.Id] with { Start = c.End },
+            () => RefreshRecentAsync(types, failed, cancellationToken),
+            cancellationToken);
+        _reload.Clear();
+    }
+
+    private Task FetchHistoryAsync(IReadOnlyList<DataType> types, HashSet<string> failed, CancellationToken cancellationToken)
+    {
+        var today = Today();
+        return FetchPhaseAsync(
+            SyncPhase.History,
+            [.. types.Where(t => !failed.Contains(t.Id))],
+            failed,
+            t => PlanHistory(t, today),
+            (t, c) => Include(t, c, today),
+            async () =>
+            {
+                await RefreshRecentAsync(types, failed, cancellationToken);
+                await ReloadAsync(types, failed, cancellationToken);
+            },
+            cancellationToken);
+    }
+
+    private async Task RefreshRecentAsync(IReadOnlyList<DataType> types, HashSet<string> failed, CancellationToken cancellationToken)
+    {
+        if (time.GetUtcNow() - _recentFetchedAt >= settings.RecentInterval)
+        {
+            await FetchRecentAsync(types, failed, cancellationToken);
+        }
+    }
+
     /// <summary>Ein Datentyp, den die Quelle ablehnt, hält die übrigen nicht auf.</summary>
+    /// <param name="done">Hält nach jedem Abschnitt den Stand fest: Ein abgebrochener Lauf macht dort weiter.</param>
+    /// <param name="beforeChunk">Was vor jedem Abschnitt Vorrang hat.</param>
     private async Task FetchPhaseAsync(
         SyncPhase phase,
         IReadOnlyList<DataType> types,
         HashSet<string> failed,
-        Func<DataType, DateOnly, FetchPlan> plan,
+        Func<DataType, IReadOnlyList<DayRange>> plan,
+        Action<DataType, DayRange> done,
+        Func<Task>? beforeChunk,
         CancellationToken cancellationToken)
     {
         // Der Plan steht vor dem ersten Abruf fest, sonst wäre der Anteil nicht bekannt.
-        var today = Today();
-        var plans = types.Where(t => !failed.Contains(t.Id)).Select(t => plan(t, today)).ToList();
+        var plans = types.Select(t => (Type: t, Chunks: plan(t))).ToList();
         var total = plans.Sum(p => p.Chunks.Count);
         var before = 0;
-        foreach (var (type, saved, chunks) in plans)
+        foreach (var (type, chunks) in plans)
         {
             try
             {
-                var progress = saved;
                 for (var i = 0; i < chunks.Count; i++)
                 {
+                    if (beforeChunk is not null)
+                    {
+                        await beforeChunk();
+                    }
+
                     _currentStep = new SyncStep(phase, type.Id, chunks[i], (before + i) * 100 / total);
-                    progress = await FetchChunkAsync(type, chunks[i], progress, today, cancellationToken);
+                    archive.ReplaceDays(type, await source.FetchAsync(type, chunks[i], cancellationToken));
+                    done(type, chunks[i]);
                 }
 
-                archive.SaveOutcome(type.Id, time.GetUtcNow(), error: null);
+                // Ein Fehler aus einer anderen Phase dieses Laufs soll sichtbar bleiben.
+                if (!failed.Contains(type.Id))
+                {
+                    archive.SaveOutcome(type.Id, time.GetUtcNow(), error: null);
+                }
             }
             catch (HealthSourceException exception)
             {
@@ -141,30 +240,22 @@ public sealed class SyncService(
         }
     }
 
-    private FetchPlan PlanRecent(DataType type, DateOnly today)
+    private IReadOnlyList<DayRange> PlanRecent(DataType type, DateOnly today)
     {
-        var saved = archive.GetProgress(type.Id);
-        var range = saved?.RecentRange(today, archive.GetLastDayWithData(type), settings.LateDataDays)
+        var range = archive.GetProgress(type.Id)?.RecentRange(today, archive.GetLastDayWithData(type), settings.LateDataDays)
             ?? SyncProgress.FirstRange(today, settings.HistoryStart);
-        return new FetchPlan(type, saved ?? SyncProgress.StartingAt(today), [.. range.ChunksAscending(type.ChunkDays)]);
+        return [.. range.ChunksAscending(type.ChunkDays)];
     }
 
-    private FetchPlan PlanHistory(DataType type, DateOnly today)
-    {
-        var progress = archive.GetProgress(type.Id) ?? SyncProgress.StartingAt(today);
-        return new FetchPlan(type, progress, [.. progress.HistoryRange(settings.HistoryStart).ChunksDescending(type.ChunkDays)]);
-    }
+    private IReadOnlyList<DayRange> PlanHistory(DataType type, DateOnly today) =>
+        [.. (archive.GetProgress(type.Id) ?? SyncProgress.StartingAt(today)).HistoryRange(settings.HistoryStart).ChunksDescending(type.ChunkDays)];
 
-    private async Task<SyncProgress> FetchChunkAsync(
-        DataType type, DayRange chunk, SyncProgress progress, DateOnly today, CancellationToken cancellationToken)
+    /// <summary>Liest den Stand jedes Mal neu, weil ihn das Neue mitten in der Historie verschiebt.</summary>
+    private void Include(DataType type, DayRange chunk, DateOnly today)
     {
-        var points = await source.FetchAsync(type, chunk, cancellationToken);
-        archive.ReplaceDays(type, points);
-
-        // Nach jedem Stück speichern: Ein abgebrochener Lauf macht dort weiter.
-        var updated = progress.Include(chunk, today);
-        archive.SaveProgress(type.Id, updated);
-        return updated;
+        // Ohne Stand beginnt er beim ersten Abschnitt. Mit „heute“ gälten die Tage dazwischen nach einem Abbruch als abgerufen.
+        var progress = archive.GetProgress(type.Id) ?? SyncProgress.StartingAt(chunk.Start);
+        archive.SaveProgress(type.Id, progress.Include(chunk, today));
     }
 
     private async Task FetchTracksAsync(CancellationToken cancellationToken)
@@ -182,6 +273,10 @@ public sealed class SyncService(
             {
                 archive.SaveTrack(exercises[i], await tracks.FetchTrackAsync(exercises[i], cancellationToken));
             }
+            catch (UnreadableTrackException exception)
+            {
+                archive.SaveOutcome(ExerciseTypeId, time.GetUtcNow(), $"GPS-Strecke: {exception.Message}");
+            }
             catch (HealthSourceException exception)
             {
                 archive.SaveOutcome(ExerciseTypeId, time.GetUtcNow(), $"GPS-Strecke: {exception.Message}");
@@ -191,6 +286,4 @@ public sealed class SyncService(
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
-
-    private sealed record FetchPlan(DataType Type, SyncProgress Progress, IReadOnlyList<DayRange> Chunks);
 }

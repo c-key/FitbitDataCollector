@@ -50,13 +50,14 @@ Je Datentyp merkt sich `sync_state` den lückenlos abgerufenen Zeitraum.
 1. Der erste Abruf holt die letzten 90 Tage aller Datentypen, danach die Historie rückwärts bis `HistoryStart`.
 2. Jeder weitere Abruf beginnt beim letzten Tag mit Daten. Lag die Uhr einige Tage ohne Verbindung, schließt das die Lücke.
 3. Der erste Abruf eines Tages liest zusätzlich `LateDataDays` Tage, weil die Quellen Werte nachliefern und Schlafdaten ändern.
-4. Zeichnet ein Gerät einen Datentyp nicht auf (90 Tage ohne Daten), fragt der Abruf nur nach neuen Tagen.
+4. Dauert die Historie länger als `SyncIntervalMinutes`, holt der Lauf zwischendurch das Neue aller Datentypen und macht danach mit der Historie weiter.
+5. Zeichnet ein Gerät einen Datentyp nicht auf (90 Tage ohne Daten), fragt der Abruf nur nach neuen Tagen.
 
 Bekommt ein Datentyp in einer neuen Version weitere Messreihen, fehlen ihnen die schon abgerufenen Tage. `SaveCatalog` setzt dann den Zeitraum dieses Datentyps zurück, und der nächste Lauf lädt ihn einmal neu. Die gespeicherten Werte bleiben stehen, bis neue sie ersetzen.
 
 Ein Tag wird immer als Ganzes ersetzt. Ein abgebrochener Lauf macht beim letzten gespeicherten Stück weiter.
 
-Grenze: Ändert die Quelle Werte, die älter als `LateDataDays` sind, bleibt der alte Wert stehen.
+Ändert die Quelle Werte, die älter als `LateDataDays` sind, bleibt der alte Wert stehen, bis jemand den Zeitraum neu lädt. Das läuft nach dem Neuen und vor der Historie und ändert den Zeitraum in `sync_state` nicht. Was noch fehlt, steht nur im Arbeitsspeicher: Eine Unterbrechung durch Limit oder Netzausfall übersteht es, einen Neustart nicht.
 
 ### Limits der Quellen
 
@@ -75,6 +76,14 @@ Zwischen zwei Datenanfragen an Garmin liegen mindestens 0,3 Sekunden. Für Googl
 Google und Garmin speichern in dasselbe Schema. Der Adapter übersetzt beim Abruf: Schritte heißen in jeder Datenbank `steps`, Gewicht steht immer in Kilogramm. Diagramme, Export, SQL-Abfragen und die Android-App müssen die Quelle deshalb nicht kennen. Ein Test prüft, dass gemeinsame Messreihen in beiden Katalogen Bezeichnung, Einheit und Zusammenfassung teilen.
 
 Schlaf und Training liegen zusätzlich im Original-JSON in `record`. Dieses JSON sieht je Quelle anders aus, `IRecordReader` übersetzt es beim Lesen. So geht nichts verloren, und ein Fehler in der Übersetzung lässt sich ohne neuen Abruf beheben.
+
+### GPS-Strecken
+
+Google liefert TCX, Garmin ein ZIP mit einer FIT-Datei. `FitFile` liest daraus Zeit, Position, Höhe, Distanz und Puls, der Adapter macht daraus TCX. In `track` steht deshalb immer dasselbe Format. Der Leser ist nach dem veröffentlichten Dateiaufbau selbst geschrieben, weil die Lizenz des Garmin-SDK nicht zur MIT-Lizenz passt.
+
+Strecken kommen nach der Historie, höchstens 50 je Lauf. Eine unlesbare Datei meldet der Lauf als Fehler und macht mit der nächsten weiter.
+
+`TrackShape` rechnet die Koordinaten in Meter vom Startpunkt um und dünnt auf höchstens 1.500 Punkte aus. Nur das bekommt die Ansicht im Browser. Die Koordinaten enthält erst der Download als TCX.
 
 ### Quelle je Wert
 
@@ -154,6 +163,8 @@ Jedes Konto hat einen Ordner mit eigener Datenbank, eigenem Token oder Schlüsse
 
 Bei der ersten Anmeldung merkt sich das Konto die Kennung bei Google oder Garmin. Eine spätere Anmeldung mit einer anderen Person lehnt die Anwendung ab.
 
+Umbenennen und Löschen darf nur der Verwalter. Vor dem Löschen hält die Anwendung den Abruf des Kontos an.
+
 ## Zugänge
 
 `AccountAccess` entscheidet an einer Stelle, wer welches Konto sieht. Alle Endpunkte unter `/api/accounts/{accountId}` bekommen ihr Konto von dort. Ein fremdes Konto beantwortet die Anwendung wie ein unbekanntes.
@@ -217,6 +228,10 @@ Es gibt keinen Wartungsjob, weil er nichts beschleunigt. Gemessen mit einem Jahr
 Die Tabellen sind schon nach Messreihe und Zeit sortiert (`WITHOUT ROWID`), und `daily` entsteht beim Schreiben. Monatswerte fasst eine Abfrage aus 30 Tageswerten zusammen, eine eigene Tabelle spart nichts Messbares. `PRAGMA optimize` hatte keine Wirkung.
 
 Die Seite „Datenbank“ empfiehlt das Aufräumen erst, wenn es mindestens 20 % und 20 MB freigibt. Den Gewinn misst sie mit `VACUUM INTO` in eine temporäre Kopie. Schneller ginge es mit `dbstat`, aber das fehlt in der mitgelieferten SQLite-Bibliothek.
+
+### Sicherung
+
+`AccountBackup` kopiert die Datenbank mit `VACUUM INTO`. Das geht im laufenden Betrieb und ergibt eine aufgeräumte Datei ohne WAL. Der Collector sieht bei jedem Abruf nach, ob eine Kopie fällig ist. Eine leere Datenbank sichert er nicht von selbst, sonst verdrängte sie ältere Kopien. Je Tag gibt es eine Datei, damit mehrere Sicherungen von Hand nicht alle älteren verdrängen. Zugangsdaten fehlen in der Kopie absichtlich.
 
 ### Eine Datei je Jahr
 

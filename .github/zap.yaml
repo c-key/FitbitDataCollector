@@ -22,6 +22,7 @@ jobs:
       - { url: 'http://localhost:5080/api/accounts/demo-1/metrics', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/cadences', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/storage', responseCode: 200 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/storage/backup', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/report/week?day=2026-01-05', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/report/relations?days=90', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/report/relation?influence=steps&outcome=resting_heart_rate&nextDay=true&days=90', responseCode: 200 }
@@ -30,12 +31,14 @@ jobs:
       - { url: 'http://localhost:5080/api/accounts/demo-1/sleep?from=1767225600&to=1767830400', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/exercises?from=1767225600&to=1767830400', responseCode: 200 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/track?name=x', responseCode: 404 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/track/shape?name=x', responseCode: 404 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/export.csv?metric=steps&from=2026-01-01&to=2026-01-08', responseCode: 200 }
       - { url: 'http://localhost:5080/auth/login?account=demo-1', responseCode: 302 }
       - { url: 'http://localhost:5080/auth/callback?code=x&state=y', responseCode: 302 }
       - { url: 'http://localhost:5080/login', method: POST, headers: ['Content-Type: application/json'], data: '{"name":"x","password":"y"}', responseCode: 401 }
       - { url: 'http://localhost:5080/api/accounts', method: POST, headers: ['Content-Type: application/json'], data: '{"name":"x"}', responseCode: 400 }
       - { url: 'http://localhost:5080/api/accounts/demo-1/password', method: POST, headers: ['Content-Type: application/json'], data: '{"password":"kurz"}', responseCode: 400 }
+      - { url: 'http://localhost:5080/api/accounts/demo-1/reload', method: POST, headers: ['Content-Type: application/json'], data: '{"from":"2026-02-01","to":"2026-01-01"}', responseCode: 400 }
   - type: passiveScan-wait
     parameters: { maxDuration: 5 }
   - type: activeScan

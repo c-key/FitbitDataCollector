@@ -1,9 +1,12 @@
+using System.IO.Compression;
 using System.Buffers.Text;
 using System.Net;
 using System.Text;
+using HealthDataCollector.Core.Application;
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
 using HealthDataCollector.Garmin;
+using HealthDataCollector.Tests.Classical;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
@@ -341,10 +344,48 @@ public sealed class GarminHealthSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task Tracks_are_not_available()
+    public async Task Track_from_the_watch_becomes_a_tcx_document()
     {
-        Assert.False(await _source.IsGrantedAsync(Token));
-        Assert.Null(await _source.FetchTrackAsync("1", Token));
+        Login("token-1").Bytes(Zip("1.fit", FitFileTests.Run()));
+
+        var track = TcxDocument.Read((await FetchTrackAsync("1"))!);
+
+        Assert.True(await _source.IsGrantedAsync(Token));
+        Assert.Equal("/download-service/files/activity/1", _http.Requests[1].Uri.PathAndQuery);
+        Assert.Equal([(140.0, 120.0), (null, 121.0)], track.Select(p => (p.HeartRate, p.Altitude!.Value)));
+    }
+
+    [Fact]
+    public async Task Missing_or_uploaded_files_have_no_track()
+    {
+        Login("token-1").Json("{}", HttpStatusCode.NotFound).Bytes([]).Bytes(Zip("1.gpx", [1, 2, 3]));
+
+        Assert.Null(await FetchTrackAsync("1"));
+        Assert.Null(await FetchTrackAsync("1"));
+        Assert.Null(await FetchTrackAsync("1"));
+    }
+
+    [Fact]
+    public async Task Broken_files_are_reported_with_the_training()
+    {
+        Login("token-1").Bytes([1, 2, 3]).Bytes(Zip("1.fit", [1, 2, 3]));
+
+        await Assert.ThrowsAsync<UnreadableTrackException>(() => FetchTrackAsync("77"));
+        var error = await Assert.ThrowsAsync<UnreadableTrackException>(() => FetchTrackAsync("77"));
+
+        Assert.Equal("Die Datei zu Training 77 ist nicht lesbar. Keine FIT-Datei.", error.Message);
+    }
+
+    private static byte[] Zip(string name, byte[] content)
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create))
+        {
+            using var entry = archive.CreateEntry(name).Open();
+            entry.Write(content);
+        }
+
+        return buffer.ToArray();
     }
 
     private StubHttp Login(string token) => _http.Text($"{token}\n");
@@ -358,6 +399,8 @@ public sealed class GarminHealthSourceTests : IDisposable
     /// <summary>Stellt die Uhr vor, solange der Adapter den Abstand zwischen zwei Anfragen abwartet.</summary>
     private async Task<IReadOnlyList<DataPoint>> FetchAsync(string typeId, DateOnly start, int days) =>
         await CompleteAsync(StartFetch(typeId, start, days));
+
+    private Task<string?> FetchTrackAsync(string name) => CompleteAsync(_source.FetchTrackAsync(name, Token));
 
     /// <summary>Lässt die Uhr laufen, bis alle Mindestabstände vorbei sind.</summary>
     private async Task<T> CompleteAsync<T>(Task<T> fetch)

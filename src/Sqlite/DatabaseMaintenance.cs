@@ -51,6 +51,27 @@ public sealed class DatabaseMaintenance(HealthDatabase database)
         return new StorageCheck(null, bytes, new FileInfo(temporaryPath).Length);
     }
 
+    /// <summary>Schreibt eine vollständige Kopie, auch während ein Abruf läuft.</summary>
+    /// <param name="path">Darf noch nicht existieren.</param>
+    /// <exception cref="InvalidDataException">Die Datenbank ist beschädigt. Eine Kopie davon würde nur gute Sicherungen verdrängen.</exception>
+    public void CopyTo(string path)
+    {
+        using var connection = database.Open();
+        if (connection.Scalar<string>("PRAGMA quick_check(1)") is var result and not "ok")
+        {
+            throw new InvalidDataException($"Die Datenbank ist beschädigt: {result ?? "keine Antwort"}");
+        }
+
+        connection.Execute("VACUUM INTO $path", null, ("$path", path));
+    }
+
+    /// <summary>false bei einer frisch angelegten Datenbank.</summary>
+    public bool HasData()
+    {
+        using var connection = database.Open();
+        return connection.Scalar<long>("SELECT EXISTS (SELECT 1 FROM daily) OR EXISTS (SELECT 1 FROM record) OR EXISTS (SELECT 1 FROM note)") != 0;
+    }
+
     /// <summary>Schreibt die Datei ohne Lücken neu. Das braucht vorübergehend bis zum Doppelten ihrer Größe als freien Platz.</summary>
     public void Compact()
     {

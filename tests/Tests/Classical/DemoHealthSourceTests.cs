@@ -18,7 +18,7 @@ public class DemoHealthSourceTests
         using var database = new HealthDatabase(Path.Combine(directory.Path, "demo.db"), new SourceCatalog("Google", source.DataTypes));
         var queries = new SqliteHealthQueries(database);
         using var sync = new SyncService(
-            source, source, new SqliteHealthArchive(database), new SyncSettings(new DateOnly(2026, 2, 15), 7), time);
+            source, source, new SqliteHealthArchive(database), new SyncSettings(new DateOnly(2026, 2, 15), 7, TimeSpan.FromHours(1)), time);
 
         Assert.Equal(SyncOutcome.Completed, await sync.RunAsync(TestContext.Current.CancellationToken));
         var first = queries.GetMetrics();
@@ -28,5 +28,7 @@ public class DemoHealthSourceTests
         Assert.Equal(first, queries.GetMetrics());
         Assert.Equal(new DateOnly(2026, 2, 15), first.Single(m => m.Metric.Key == "steps").FirstDay);
         Assert.NotEmpty(queries.GetRecords("sleep", new DayRange(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 15)), 100));
+        var run = queries.GetRecords("exercise", new DayRange(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 15)), 1).Single();
+        Assert.Equal(541, TcxDocument.Read(queries.GetTrack(run.Name!)!).Count);
     }
 }

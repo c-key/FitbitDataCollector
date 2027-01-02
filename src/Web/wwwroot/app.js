@@ -2,6 +2,7 @@ import { post, put, remove, request } from './api.js';
 import { createChart } from './charts.js';
 import { openImport } from './import.js';
 import { renderSleep } from './sleep.js';
+import { showTrack } from './track.js';
 import { DAY, date, dateTime, duration, endOfToday, isoDate, number, startOfDay, valueWithUnit } from './time.js';
 
 const byId = id => document.getElementById(id);
@@ -28,6 +29,7 @@ const OUTCOMES = {
 
 const PHASES = {
   Recent: 'Neueste Tage werden abgerufen',
+  Reload: 'Angeforderte Tage werden neu geladen',
   History: 'Ältere Tage werden nachgeladen',
   Tracks: 'GPS-Strecken werden abgerufen',
 };
@@ -339,7 +341,11 @@ function renderExercises(exercises) {
     cell(exercise.calories == null ? '' : `${number(exercise.calories)} kcal`),
     cell(exercise.averageHeartRate == null ? '' : `${number(exercise.averageHeartRate)} bpm`),
     element('td', {}, exercise.track
-      ? element('a', { href: accountPath(`track?name=${encodeURIComponent(exercise.track)}`), textContent: 'TCX' })
+      ? element('button', {
+        type: 'button',
+        textContent: 'Strecke',
+        onclick: guarded(() => showTrack(accountPath('track'), exercise.track, `${exercise.title}, ${dateTime(exercise.start)}`)),
+      })
       : ''))));
 }
 
@@ -409,10 +415,12 @@ async function refreshStatus() {
   byId('connect').href = `/auth/login?account=${encodeURIComponent(account)}`;
   byId('disconnect').hidden = demo || !status.connected;
   const phase = status.currentStep?.phase ?? null;
-  const finishedRecent = state.phase === 'Recent' && phase !== 'Recent';
+  const finishedRecent = ['Recent', 'Reload'].includes(state.phase) && phase !== state.phase;
   state.phase = phase;
   renderProgress(status);
   byId('sync').disabled = !status.connected || isFetching();
+  // Ein Zeitraum lässt sich auch anfordern, während die Historie lädt. Er kommt dann zuerst dran.
+  byId('reload').disabled = !status.connected;
   byId('status').textContent = describeStatus(status, source);
   renderTypes(status.types);
 
@@ -641,6 +649,35 @@ const changeAccess = send => async event => {
   }
 };
 
+/** Schlägt den Zeitraum der Diagramme vor. */
+function openReload() {
+  const today = isoDate(endOfToday() - DAY);
+  const last = isoDate(state.range.to - 1);
+  byId('reload-error').textContent = '';
+  byId('reload-from').max = today;
+  byId('reload-to').max = today;
+  byId('reload-from').value = isoDate(state.range.from);
+  byId('reload-to').value = last < today ? last : today;
+  byId('reload-type').replaceChildren(
+    element('option', { value: '', textContent: 'Alle' }),
+    ...state.types.filter(t => t.granted).map(t => element('option', { value: t.id, textContent: `${t.group}: ${t.id}` })));
+  byId('reload-dialog').showModal();
+}
+
+async function reloadDays(event) {
+  event.preventDefault();
+  byId('reload-error').textContent = '';
+  try {
+    await post(accountPath('reload'), {
+      from: byId('reload-from').value, to: byId('reload-to').value, dataType: byId('reload-type').value || null,
+    });
+    byId('reload-dialog').close();
+    expectRun();
+  } catch (error) {
+    byId('reload-error').textContent = error.message;
+  }
+}
+
 let pollTimer;
 function schedulePoll(delay) {
   clearTimeout(pollTimer);
@@ -725,6 +762,9 @@ byId('enter-key').addEventListener('click', () => {
 });
 byId('key-form').addEventListener('submit', connectWithKey);
 byId('key-cancel').addEventListener('click', () => byId('key-dialog').close());
+byId('reload').addEventListener('click', openReload);
+byId('reload-form').addEventListener('submit', reloadDays);
+byId('reload-cancel').addEventListener('click', () => byId('reload-dialog').close());
 byId('access').addEventListener('click', openAccess);
 byId('access-form').addEventListener('submit', changeAccess(path => post(path, { password: byId('access-password').value })));
 byId('access-remove').addEventListener('click', changeAccess(remove));

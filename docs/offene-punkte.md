@@ -14,10 +14,8 @@ Stand: 2. Januar 2027
 
 ## Bekannte Grenzen
 
-- Ändert die Quelle Werte, die älter als 7 Tage sind, bemerkt der Abruf das nicht (`Collector:LateDataDays`, höchstens 30).
-- Während die Historie lädt, holt das Konto keine neuen Tage. Das passiert im Lauf danach.
+- Ändert die Quelle Werte, die älter als 7 Tage sind, bemerkt der Abruf das nicht von selbst (`Collector:LateDataDays`, höchstens 30). Dann hilft „Zeitraum neu laden“ unter „Stand der Datentypen“.
 - Ein vergessenes Passwort eines Kontos kann nur der Verwalter neu setzen.
-- Konten lassen sich in der Oberfläche anlegen und trennen, aber nicht umbenennen oder löschen.
 - Ohne HTTPS gehen Passwort und Daten im Netz unverschlüsselt über die Leitung.
 
 ## Garmin
@@ -27,8 +25,9 @@ Der Abruf läuft mit einem echten Konto. „Felder prüfen“ fand am 1. Januar 
 - Stimmen Werte und Uhrzeiten mit der Garmin-App überein?
 - Kommen Zyklusdaten richtig an? Das geprüfte Konto hat keine.
 - Wie viele Anfragen erlaubt Garmin? Öffentlich steht dazu nichts, und Garmin darf die Grenze jederzeit ändern. Ein [Entwickler hat gemessen](https://github.com/ryanbr/noop/issues/2924), dass 300 Anfragen im Abstand von 0,3 Sekunden ohne Drosselung durchgehen. Diesen Abstand hält der Collector ein. Meldet Garmin ein Limit, [pausiert er](architektur.md#limits-der-quellen). Mit einem echten Limit ist das nicht geprüft.
+- Kommen die GPS-Strecken richtig an? Garmin liefert sie als FIT-Datei im ZIP. Der Leser dafür ist selbst geschrieben und nur mit nachgebauten Dateien getestet.
 
-Was der Collector bewusst nicht abruft, steht in [messreihen.md](messreihen.md#nicht-abgerufen). Strecken liefert Garmin als FIT-Datei im ZIP. Die zeitliche Abfolge der Schlafphasen gibt die API nicht heraus, nur die Summen.
+Was der Collector bewusst nicht abruft, steht in [messreihen.md](messreihen.md#nicht-abgerufen). Die zeitliche Abfolge der Schlafphasen gibt die API nicht heraus, nur die Summen.
 
 ## Import
 
@@ -71,14 +70,12 @@ In dieser Reihenfolge:
 3. **iOS.** Apple Health funktioniert wie Health Connect: Eine App auf dem iPhone schreibt über HealthKit. Ob die Daten in iCloud landen, entscheidet der Nutzer mit dem Schalter „Health“ in den iCloud-Einstellungen. Zum Bauen braucht es einen Mac mit Xcode. Zu klären ist, ob ein kostenloses Entwicklerkonto für HealthKit reicht.
 4. **MCP-Server mit Leserechten**, damit ein KI-Assistent die Daten lokal abfragen kann.
 
+Danach vielleicht: Konten im selben Diagramm vergleichen. Home Assistant über MQTT kommt vorerst nicht, vielleicht in V4.
+
 ## Vorschläge für Erweiterungen
 
-1. GPS-Strecken ansehen, in zwei Stufen. Zuerst nur die Form der Strecke mit Höhe und Puls, ohne Karte und ohne fremde Server. Danach auf Wunsch eine Karte aus einer lokalen Datei.
-2. Automatisches Backup je Konto mit `VACUUM INTO` in einen wählbaren Ordner
-3. Import aus Google Takeout, für Daten aus der Zeit vor `HistoryStart` ohne Tausende Anfragen
-4. Konten vergleichen, im selben Diagramm
-5. Home Assistant über MQTT
-6. Export als Parquet für DuckDB oder Python
+1. Karte unter den GPS-Strecken, aus einer lokalen Datei und abschaltbar. Die Form der Strecke mit Höhe und Puls zeigt der Collector schon.
+2. Import aus Google Takeout, für Daten aus der Zeit vor `HistoryStart` ohne Tausende Anfragen
 
 Zur lokalen Karte: [Protomaps](https://docs.protomaps.com/basemaps/downloads) bietet die Welt als eine Datei mit etwa 120 GB an, aus der sich eine Region ausschneiden lässt. Deutschland hat laut einer [Berechnung aus einem anderen Projekt](https://github.com/ZsomborRajki/OpenHikes/issues/1482) etwa 5,3 GB, mit einer Zoomstufe weniger 2,6 GB. Ein Umkreis um den Wohnort ist viel kleiner. Den Ausschnitt lädt der Nutzer einmal herunter, der Anbieter erfährt dabei nur die Region und keine Strecke. Die Daten stammen von OpenStreetMap, die Karte muss das nennen.
 

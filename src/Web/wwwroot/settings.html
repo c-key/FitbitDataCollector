@@ -197,6 +197,31 @@
         <span id="saved" role="status"></span>
       </div>
     </form>
+
+    <section class="panel" id="manage" hidden>
+      <h2>Konto</h2>
+      <form id="rename-form">
+        <label>Name <input id="name" maxlength="40" required autocomplete="off"></label>
+        <button type="submit">Umbenennen</button>
+        <span id="renamed" role="status"></span>
+      </form>
+      <p>Wer einen eigenen Zugang zu diesem Konto hat, meldet sich danach mit dem neuen Namen an.</p>
+      <button type="button" id="delete" class="danger">Konto löschen …</button>
+    </section>
   </main>
+
+  <dialog id="delete-dialog">
+    <form method="dialog" id="delete-form">
+      <h2>Konto löschen</h2>
+      <p>Das löscht die Datenbank mit allen Werten, Importen und Einstellungen, den Zugang und die Verbindung zur Quelle. Das lässt sich nicht rückgängig machen. Willst du die Daten behalten, lade sie vorher über „Export“ herunter.</p>
+      <label id="delete-backups-label" hidden><input type="checkbox" id="delete-backups"> <span id="delete-backups-text"></span></label>
+      <label>Tippe zur Bestätigung „<span id="delete-name"></span>“ <input id="delete-confirm" required autocomplete="off"></label>
+      <p id="delete-error" class="error" role="alert"></p>
+      <div class="group">
+        <button type="submit" class="danger" id="delete-submit" disabled>Endgültig löschen</button>
+        <button type="button" id="delete-cancel">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

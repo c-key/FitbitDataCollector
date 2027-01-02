@@ -1,10 +1,9 @@
 using System.Globalization;
-using System.Security.Claims;
 using System.Text;
+using System.Xml;
+using HealthDataCollector.Core.Application;
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
-using HealthDataCollector.Google;
-using Microsoft.AspNetCore.Authentication;
 
 namespace HealthDataCollector.Web;
 
@@ -16,51 +15,22 @@ internal static class DataEndpoints
 {
     private const int MaxRecords = 400;
     private const int MaxNotes = 1000;
+    private const int MaxTrackPoints = 1500;
+    private static readonly DateOnly MinDay = new(2000, 1, 1);
     private static readonly DateOnly MaxDay = new(2200, 1, 1);
 
     public static void MapData(this IEndpointRouteBuilder app)
     {
         app.MapGet("/healthz", () => "ok").AllowAnonymous();
 
-        app.MapGet("/api/accounts", (ClaimsPrincipal user, AccountAccess access, CollectorOptions options, GoogleOptions google) => new
-        {
-            options.Demo,
-            HasPassword = options.Password.Length > 0,
-            IsAdmin = access.IsAdmin(user),
-            Configured = options.Demo || google.IsConfigured,
-            Accounts = access.Visible(user).Select(a => new { a.Id, a.Name, Source = a.Kind, HasAccess = a.PasswordHash is not null }),
-        });
-        app.MapPost("/api/accounts", (
-            NewAccount request, ClaimsPrincipal user, AccountAccess access, CollectorOptions options, AccountRegistry accounts) =>
-        {
-            if (!access.IsAdmin(user))
-            {
-                return Forbidden();
-            }
-
-            return !options.Demo && accounts.TryAdd(request.Name, request.Source, out var account)
-                ? Results.Ok(new { account.Id, account.Name })
-                : Results.BadRequest(new { error = "Der Name ist leer, zu lang oder schon vergeben." });
-        });
-
         var api = app.MapGroup("/api/accounts/{accountId}");
         api.MapGet("/status", GetStatusAsync);
-        api.MapPost("/password", SetPasswordAsync);
-        api.MapDelete("/password", (Account account, ClaimsPrincipal user, AccountAccess access) =>
-        {
-            if (!access.IsAdmin(user))
-            {
-                return Forbidden();
-            }
-
-            account.SetPasswordHash(null);
-            return Results.NoContent();
-        });
         api.MapPost("/sync", (Account account) =>
         {
             account.RequestRun();
             return Results.Accepted();
         });
+        api.MapPost("/reload", Reload);
         api.MapGet("/metrics", GetMetrics);
         api.MapGet("/cadences", (Account account) => account.Queries.GetCadences());
         api.MapGet("/series", GetSeries);
@@ -69,6 +39,7 @@ internal static class DataEndpoints
         api.MapGet("/notes", GetNotes);
         api.MapGet("/cycle", (Account account, TimeProvider time) =>
             new { Outlook = account.Cycle.Get(DateOnly.FromDateTime(time.GetLocalNow().DateTime)) });
+        api.MapGet("/track/shape", GetTrackShape);
         api.MapGet("/track", (Account account, string name) => account.Queries.GetTrack(name) is { } tcx
             ? Results.File(Encoding.UTF8.GetBytes(tcx), "application/vnd.garmin.tcx+xml", "training.tcx")
             : Results.NotFound());
@@ -76,22 +47,24 @@ internal static class DataEndpoints
         api.MapPost("/database", DownloadDatabaseAsync);
     }
 
-    /// <summary>Der Verwalter setzt das Passwort jedes Kontos, ein Kontozugang nur das eigene.</summary>
-    private static async Task<IResult> SetPasswordAsync(Account account, NewPassword request, HttpContext context, AccountAccess access)
+    /// <summary>Ruft einen Zeitraum erneut ab, zum Beispiel weil die Quelle alte Werte geändert hat.</summary>
+    private static IResult Reload(Account account, ReloadRequest request, TimeProvider time)
     {
-        if (!AccountAccess.IsAcceptable(request.Password))
+        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        if (request.From > request.To || request.From < MinDay || request.To > today)
         {
-            return Results.BadRequest(new { error = $"Das Passwort braucht mindestens {AccountAccess.MinPasswordLength} Zeichen." });
+            return Results.BadRequest(new { error = "Der Zeitraum muss in der Vergangenheit liegen und mit dem früheren Tag beginnen." });
         }
 
-        var hash = AccountAccess.Hash(request.Password!);
-        account.SetPasswordHash(hash);
-        if (!access.IsAdmin(context.User))
+        string[] types = [.. account.Source.DataTypes.Select(t => t.Id).Where(id => request.DataType is null || id == request.DataType)];
+        if (types.Length == 0)
         {
-            await context.SignInAsync(AccountAccess.CreateUser(account.Id, hash), new AuthenticationProperties { IsPersistent = true });
+            return Results.BadRequest(new { error = "Diesen Datentyp gibt es nicht." });
         }
 
-        return Results.NoContent();
+        return account.TryReload(new DayRange(request.From, request.To.AddDays(1)), types)
+            ? Results.Accepted()
+            : Results.Json(new { error = "Ein anderer Zeitraum wird noch geladen. Bitte danach noch einmal versuchen." }, statusCode: StatusCodes.Status409Conflict);
     }
 
     private static async Task<object> GetStatusAsync(Account account, CancellationToken cancellationToken)
@@ -222,6 +195,23 @@ internal static class DataEndpoints
                     Track = stored.HasTrack ? stored.Name : null,
                 });
 
+    private static IResult GetTrackShape(Account account, string name)
+    {
+        if (account.Queries.GetTrack(name) is not { } tcx)
+        {
+            return Results.NotFound();
+        }
+
+        try
+        {
+            return Results.Ok(TrackShape.Create(TcxDocument.Read(tcx), MaxTrackPoints));
+        }
+        catch (XmlException)
+        {
+            return Results.BadRequest(new { error = "Die gespeicherte Strecke ist nicht lesbar." });
+        }
+    }
+
     private static IResult Export(Account account, string metric, DateOnly from, DateOnly to, string? source)
     {
         // Der Abgleich mit bekannten Messreihen hält fremde Zeichen aus dem Dateinamen heraus.
@@ -281,16 +271,12 @@ internal static class DataEndpoints
         return true;
     }
 
-    private static IResult Forbidden() =>
-        Results.Json(new { error = "Das darf nur der Verwalter." }, statusCode: StatusCodes.Status403Forbidden);
-
     private static IResult InvalidRange() => Results.BadRequest(new { error = "Ungültiger Zeitraum." });
 
     private static DateTime FromSeconds(long seconds) => DateTime.SpecifyKind(DateTime.UnixEpoch.AddSeconds(seconds), DateTimeKind.Unspecified);
 
     private static long ToSeconds(DateTime local) => (long)(local - DateTime.UnixEpoch).TotalSeconds;
 
-    internal sealed record NewAccount(string? Name, SourceKind Source = SourceKind.Google);
-
-    internal sealed record NewPassword(string? Password);
+    /// <param name="DataType">null für alle Datentypen.</param>
+    internal sealed record ReloadRequest(DateOnly From, DateOnly To, string? DataType = null);
 }

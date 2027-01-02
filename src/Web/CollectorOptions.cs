@@ -1,5 +1,16 @@
 namespace HealthDataCollector.Web;
 
+public sealed class BackupOptions
+{
+    /// <summary>Hier bekommt jedes Konto einen Unterordner mit seinen Sicherungen. Leer heißt: keine Sicherung.</summary>
+    public string Directory { get; set; } = "";
+
+    public int IntervalDays { get; set; } = 7;
+
+    /// <summary>So viele Sicherungen bleiben je Konto liegen, ältere löscht der Collector.</summary>
+    public int Keep { get; set; } = 4;
+}
+
 public sealed class CollectorOptions
 {
     /// <summary>Leer heißt: %LOCALAPPDATA%\HealthDataCollector, unter Linux ~/.local/share/HealthDataCollector.</summary>
@@ -20,6 +31,8 @@ public sealed class CollectorOptions
 
     /// <summary>Zeigt erfundene Konten aus einem eigenen Ordner und spricht nicht mit Google.</summary>
     public bool Demo { get; set; }
+
+    public BackupOptions Backup { get; set; } = new();
 
     public ThemeOptions Theme { get; set; } = new();
 
@@ -54,9 +67,26 @@ public sealed class CollectorOptions
             throw new InvalidOperationException("Collector:LateDataDays muss zwischen 0 und 30 liegen.");
         }
 
+        if (Backup.IntervalDays is < 1 or > 365 || Backup.Keep is < 1 or > 100)
+        {
+            throw new InvalidOperationException("Collector:Backup:IntervalDays muss zwischen 1 und 365 liegen, Collector:Backup:Keep zwischen 1 und 100.");
+        }
+
+        if (Backup.Directory.Length > 0 && Contains(ResolvedDataDirectory, Path.GetFullPath(Backup.Directory)))
+        {
+            // Sonst hielte der nächste Start eine Sicherung für ein Konto, oder das Löschen eines Kontos träfe sie mit.
+            throw new InvalidOperationException("Collector:Backup:Directory darf nicht im Datenordner liegen.");
+        }
+
         if (Password.Length is > 0 and < AccountAccess.MinPasswordLength)
         {
             throw new InvalidOperationException($"Collector:Password braucht mindestens {AccountAccess.MinPasswordLength} Zeichen.");
         }
+    }
+
+    private static bool Contains(string directory, string path)
+    {
+        var relative = Path.GetRelativePath(directory, path);
+        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 }

@@ -359,7 +359,6 @@ Geprüft gegen die maschinenlesbaren Beschreibungen beider Schnittstellen (Googl
 - Ziele und eingestellte Pulszonen. Das sind Einstellungen, keine Messwerte.
 - Aufgenommene und geschätzte Kalorien eines Trainings. Garmin nennt an zwei Stellen verschiedene Einheiten, die Werte stehen im Original-JSON.
 - Einzelmessungen von SpO2. Abgerufen werden die Stundenmittel.
-- GPS-Strecken. Garmin liefert sie nur als FIT-Datei im ZIP.
 - Verläufe innerhalb eines Tages vor dem 1. Juli 2026. Die gibt Garmin nicht heraus.
 
 ## Ohne Einheit in der Beschreibung

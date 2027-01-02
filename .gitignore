@@ -23,6 +23,7 @@ TestResults/
 client_secret*.json
 appsettings.Local.json
 /secrets/
+/backup/
 
 # Android-App
 /android/build/

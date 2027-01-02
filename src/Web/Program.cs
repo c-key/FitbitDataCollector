@@ -73,6 +73,7 @@ app.UseAuthorization();
 app.MapLogin();
 app.MapGoogle();
 app.MapGarmin();
+app.MapAccounts();
 app.MapData();
 app.MapDatabase();
 app.MapImport();

@@ -22,6 +22,7 @@ public interface ITrackSource
     Task<bool> IsGrantedAsync(CancellationToken cancellationToken);
 
     /// <returns>TCX-Dokument oder null, wenn es zu dem Training keines gibt.</returns>
+    /// <exception cref="UnreadableTrackException">Die Datei zu diesem Training ist beschädigt.</exception>
     Task<string?> FetchTrackAsync(string exerciseName, CancellationToken cancellationToken);
 }
 
@@ -48,6 +49,9 @@ public class HealthSourceException : Exception
     {
     }
 }
+
+/// <summary>Betrifft nur ein Training, die übrigen Strecken lassen sich trotzdem abrufen.</summary>
+public sealed class UnreadableTrackException(string message, Exception innerException) : Exception(message, innerException);
 
 /// <summary>Die Quelle nimmt vorerst keine Anfragen an. Das gilt für das ganze Konto, nicht nur für einen Datentyp.</summary>
 public sealed class RetryLaterException(string message, DateTimeOffset retryAt) : Exception(message)

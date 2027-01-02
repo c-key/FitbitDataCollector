@@ -20,6 +20,7 @@ internal sealed class AccountRegistry : BackgroundService
         _root = options.AccountsDirectory;
         _factory = factory;
         PrivateDirectory.Ensure(_root);
+        AccountFolder.DeleteLeftovers(_root);
         var folders = AccountFolder.ReadAll(_root);
         if (options.Demo && folders.Count == 0)
         {
@@ -42,14 +43,9 @@ internal sealed class AccountRegistry : BackgroundService
     {
         account = null;
         var trimmed = name?.Trim() ?? "";
-        if (trimmed.Length is 0 or > MaxNameLength || trimmed.Any(char.IsControl))
-        {
-            return false;
-        }
-
         lock (_lock)
         {
-            if (_accounts.Any(a => string.Equals(a.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
+            if (!IsAvailable(trimmed, except: null))
             {
                 return false;
             }
@@ -60,11 +56,45 @@ internal sealed class AccountRegistry : BackgroundService
             _accounts = [.. _accounts, account];
             if (_stoppingToken is { } stoppingToken)
             {
-                _loops.Add(account.RunLoopAsync(stoppingToken));
+                _loops.Add(account.Start(stoppingToken));
             }
 
             return true;
         }
+    }
+
+    /// <returns>false, wenn der Name leer, zu lang oder schon vergeben ist.</returns>
+    public bool TryRename(Account account, string? name)
+    {
+        var trimmed = name?.Trim() ?? "";
+        lock (_lock)
+        {
+            if (!IsAvailable(trimmed, account))
+            {
+                return false;
+            }
+
+            account.Rename(trimmed);
+            return true;
+        }
+    }
+
+    /// <summary>Löscht ein Konto mit Datenbank und Zugangsdaten endgültig.</summary>
+    /// <returns>null, wenn das Konto schon gelöscht ist.</returns>
+    public async Task<DeletedAccount?> DeleteAsync(Account account, bool withBackups)
+    {
+        lock (_lock)
+        {
+            if (!_accounts.Contains(account))
+            {
+                return null;
+            }
+
+            account.MarkDeleted();
+            _accounts = [.. _accounts.Where(a => a != account)];
+        }
+
+        return await account.DeleteAsync(withBackups);
     }
 
     public override void Dispose()
@@ -77,12 +107,18 @@ internal sealed class AccountRegistry : BackgroundService
         base.Dispose();
     }
 
+    /// <summary>Der Name muss eindeutig sein, weil er zur Anmeldung dient.</summary>
+    private bool IsAvailable(string name, Account? except) =>
+        name.Length is > 0 and <= MaxNameLength
+        && !name.Any(char.IsControl)
+        && !_accounts.Any(a => a != except && string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         lock (_lock)
         {
             _stoppingToken = stoppingToken;
-            _loops.AddRange(_accounts.Select(a => a.RunLoopAsync(stoppingToken)));
+            _loops.AddRange(_accounts.Select(a => a.Start(stoppingToken)));
         }
 
         await Task.Delay(Timeout.Infinite, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

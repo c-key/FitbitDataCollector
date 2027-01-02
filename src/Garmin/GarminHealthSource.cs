@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
+using HealthDataCollector.Core.Application;
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
 using HealthDataCollector.Http;
@@ -11,6 +13,9 @@ namespace HealthDataCollector.Garmin;
 public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider tokens, TimeProvider time) : IHealthSource, ITrackSource, IFieldInspector
 {
     private const int MaxPages = 1000;
+
+    /// <summary>Ein ganzer Tag im Sekundentakt braucht etwa 10 MB.</summary>
+    private const int MaxTrackBytes = 100_000_000;
 
     private static readonly Dictionary<string, GarminDataType> TypesById = GarminDataTypeCatalog.All.ToDictionary(t => t.Id);
 
@@ -28,10 +33,61 @@ public sealed class GarminHealthSource(HttpClient http, GarminTokenProvider toke
     public Task<IReadOnlyList<DataType>> GetGrantedTypesAsync(CancellationToken cancellationToken) =>
         Task.FromResult(tokens.HasKey ? DataTypes : []);
 
-    /// <summary>Garmin liefert Strecken nur als FIT-Datei in einem ZIP-Archiv, das liest der Collector nicht.</summary>
-    public Task<bool> IsGrantedAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+    /// <summary>Ein Schlüssel gilt auch für Strecken.</summary>
+    public Task<bool> IsGrantedAsync(CancellationToken cancellationToken) => Task.FromResult(tokens.HasKey);
 
-    public Task<string?> FetchTrackAsync(string exerciseName, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+    /// <summary>Garmin liefert die Datei der Uhr als FIT in einem ZIP-Archiv.</summary>
+    public async Task<string?> FetchTrackAsync(string exerciseName, CancellationToken cancellationToken)
+    {
+        var uri = $"{GarminLoginClient.Host}/download-service/files/activity/{Uri.EscapeDataString(exerciseName)}";
+        using var response = await _api.SendAsync(
+            () => new HttpRequestMessage(HttpMethod.Get, uri), cancellationToken, HttpStatusCode.NotFound);
+        var content = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode || content.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return ReadTrack(content) is { } track && track.Points.Any(p => p.Latitude is not null)
+                ? TcxDocument.Write(track.Points, track.Sport)
+                : null;
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new UnreadableTrackException($"Die Datei zu Training {exerciseName} ist nicht lesbar. {exception.Message}", exception);
+        }
+    }
+
+    /// <returns>null bei Trainings, die jemand als GPX oder TCX hochgeladen hat.</returns>
+    private static FitTrack? ReadTrack(byte[] zip)
+    {
+        using var archive = new ZipArchive(new MemoryStream(zip));
+        if (archive.Entries.FirstOrDefault(e => e.Name.EndsWith(".fit", StringComparison.OrdinalIgnoreCase)) is not { } entry)
+        {
+            return null;
+        }
+
+        if (entry.Length > MaxTrackBytes)
+        {
+            throw new InvalidDataException("Die Datei ist zu groß.");
+        }
+
+        // ReadExactly liest höchstens die angekündigte Länge.
+        var file = new byte[entry.Length];
+        using var stream = entry.Open();
+        try
+        {
+            stream.ReadExactly(file);
+        }
+        catch (EndOfStreamException exception)
+        {
+            throw new InvalidDataException("Das ZIP-Archiv ist beschädigt.", exception);
+        }
+
+        return FitFile.Read(file);
+    }
 
     public async Task<IReadOnlyList<DataPoint>> FetchAsync(DataType type, DayRange range, CancellationToken cancellationToken)
     {

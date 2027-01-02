@@ -94,7 +94,10 @@ internal static class GarminParser
                 && ActivityId(activity) is { } id)
             {
                 var end = start.AddSeconds(Number(activity, "elapsedDuration") ?? Number(activity, "duration") ?? 0);
-                yield return Session(start, end, start, id, type.ReadValues(activity), activity);
+                yield return Session(start, end, start, id, type.ReadValues(activity), activity) with
+                {
+                    HasTrack = Find(activity, "hasPolyline") is { ValueKind: JsonValueKind.True },
+                };
             }
         }
     }

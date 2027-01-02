@@ -70,6 +70,20 @@ async function load() {
   return state;
 }
 
+async function loadBackup() {
+  const { enabled, intervalDays, keep, directory, lastError, copies } = await request(path('/backup'));
+  byId('backup').hidden = !enabled;
+  byId('backup-state').textContent = [
+    enabled
+      ? `Der Collector sichert ${intervalDays === 1 ? 'jeden Tag' : `alle ${intervalDays} Tage`} und behält ${keep === 1 ? 'eine Sicherung' : `${keep} Sicherungen`}. Die Dateien sind nicht verschlüsselt.`
+      : 'Es gibt keine automatische Sicherung. Der Verwalter stellt mit Collector:Backup:Directory einen Ordner dafür ein, am besten auf einem anderen Laufwerk.',
+    directory && `Ordner: ${directory}`,
+    enabled && copies.length === 0 && 'Bisher liegt dort keine Sicherung.',
+    lastError && `Die letzte Sicherung ist gescheitert: ${lastError}`,
+  ].filter(Boolean).join(' ');
+  byId('backup-copies').replaceChildren(...copies.map(copy => element('li', `${day(copy.day)}, ${size(copy.bytes)}`)));
+}
+
 function describeCheck({ problem, bytes, compactBytes, worthwhile }) {
   if (problem) {
     return `Die Datei ist beschädigt (${problem}). Räume nicht auf, sondern stelle eine Sicherung wieder her.`;
@@ -79,16 +93,16 @@ function describeCheck({ problem, bytes, compactBytes, worthwhile }) {
   return `Die Datei ist in Ordnung. Aufräumen gäbe ${size(freed)} frei (${percent(freed, bytes)}). ${worthwhile ? 'Das lohnt sich.' : 'Das lohnt sich nicht.'}`;
 }
 
-/** Sperrt beide Knöpfe, denn die Vorgänge dauern bei großen Dateien mehrere Sekunden. */
-async function run(progress, action) {
-  const buttons = [byId('check'), byId('compact')];
+/** Sperrt die Knöpfe, denn die Vorgänge dauern bei großen Dateien mehrere Sekunden. */
+async function run(progress, action, result = byId('result')) {
+  const buttons = [byId('check'), byId('compact'), byId('backup')];
   buttons.forEach(button => { button.disabled = true; });
-  byId('result').textContent = progress;
+  result.textContent = progress;
   showMessage(null);
   try {
-    byId('result').textContent = await action();
+    result.textContent = await action();
   } catch (error) {
-    byId('result').textContent = '';
+    result.textContent = '';
     showMessage(error);
   } finally {
     buttons.forEach(button => { button.disabled = false; });
@@ -102,6 +116,15 @@ byId('compact').addEventListener('click', () => run('Das Aufräumen läuft …',
   const after = await load();
   return `Fertig. Vorher ${size(before.bytes)}, jetzt ${size(after.bytes)}.`;
 }));
+
+byId('backup').addEventListener('click', () => run('Die Sicherung läuft …', async () => {
+  try {
+    await post(path('/backup'));
+    return 'Fertig.';
+  } finally {
+    await loadBackup();
+  }
+}, byId('backup-result')));
 
 function describeFields(types) {
   return types.map(({ id, state, fields }) => {
@@ -143,6 +166,7 @@ try {
     await load();
     byId('check').disabled = false;
     byId('compact').disabled = false;
+    await loadBackup();
     byId('fields').hidden = current.source !== 'Garmin';
   } else {
     showMessage(new Error('Dieses Konto gibt es nicht.'));

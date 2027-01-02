@@ -214,6 +214,14 @@ public sealed class HealthDatabase : IDisposable
         ) STRICT;
         CREATE INDEX note_time ON note (local_ts);
         """,
+
+        // Strecken von Garmin holt der Collector erst seit dieser Version. Der neue Abruf der Trainingsliste stellt fest, welche eine hat.
+        // Ohne Namen ist die Quelle bei Datenbanken, die mehrere Versionen auf einmal überspringen.
+        """
+        UPDATE sync_state SET from_day = NULL, until_day = NULL
+        WHERE data_type = 'exercise'
+          AND EXISTS (SELECT 1 FROM metric WHERE data_type = 'exercise' AND imported = 0 AND source IN ('Garmin', ''));
+        """,
     ];
 
     private readonly string _connectionString;

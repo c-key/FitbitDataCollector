@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HealthDataCollector.Core.Application;
 using HealthDataCollector.Core.Domain;
 using HealthDataCollector.Core.Ports;
 
@@ -24,10 +25,29 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
     public Task<IReadOnlyList<DataType>> GetGrantedTypesAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<DataType>>([.. DataTypes.Where(t => Supported.Contains(t.Id))]);
 
-    public Task<bool> IsGrantedAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+    public Task<bool> IsGrantedAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
-    public Task<string?> FetchTrackAsync(string exerciseName, CancellationToken cancellationToken) =>
-        Task.FromResult<string?>(null);
+    /// <summary>Ein erfundener Rundkurs im Atlantik.</summary>
+    public Task<string?> FetchTrackAsync(string exerciseName, CancellationToken cancellationToken)
+    {
+        var day = DateOnly.ParseExact(exerciseName[^8..], "yyyyMMdd", CultureInfo.InvariantCulture);
+        var start = new DateTimeOffset(day.ToDateTime(new TimeOnly(18, 0)), TimeSpan.FromMinutes(OffsetMinutes));
+        var meters = DemoDistance(DemoLoad(day, person));
+        var track = Enumerable.Range(0, 541).Select(i =>
+        {
+            var share = i / 540.0;
+            var angle = share * 2 * Math.PI;
+            var radius = 0.009 * (1 + (0.3 * Math.Cos(2 * angle)) + (0.2 * Math.Sin(3 * angle)));
+            return new TrackPoint(
+                start.AddSeconds(5 * i),
+                30 + (radius * Math.Sin(angle)),
+                -40 + (radius * Math.Cos(angle)),
+                120 + (35 * Math.Sin(angle - 1)) + (8 * Math.Sin(5 * angle)),
+                Math.Round(Math.Min(145, 95 + i) + (12 * Math.Sin(angle - 0.5))),
+                share * meters);
+        });
+        return Task.FromResult<string?>(TcxDocument.Write([.. track], "Running"));
+    }
 
     public Task<IReadOnlyList<DataPoint>> FetchAsync(DataType type, DayRange range, CancellationToken cancellationToken)
     {
@@ -45,8 +65,7 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
     private static IEnumerable<DataPoint> CreateDay(string typeId, DateOnly day, int person)
     {
         // Eigener Startwert je Tag, damit alle Datentypen dieselbe „Tagesform“ sehen.
-        var random = new Random(Seed("", day, person));
-        var load = random.NextDouble();
+        var load = DemoLoad(day, person);
         var season = Math.Sin(day.DayOfYear / 365.0 * 2 * Math.PI);
         var active = day.DayOfWeek is DayOfWeek.Tuesday or DayOfWeek.Thursday or DayOfWeek.Sunday;
         var start = day.ToDateTime(TimeOnly.MinValue);
@@ -67,6 +86,8 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
 
         DataPoint Single(params (string Key, double Value)[] values) => At(start, 1440, values);
     }
+
+    private static double DemoLoad(DateOnly day, int person) => new Random(Seed("", day, person)).NextDouble();
 
     private static IEnumerable<DataPoint> CreateMinute(string typeId, DateTime start, int minute, bool active, Random noise)
     {
@@ -129,6 +150,8 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
         });
     }
 
+    private static double DemoDistance(double load) => 6800 + (1000 * load);
+
     private static DataPoint CreateExercise(DateTime day, double load)
     {
         var start = day.AddHours(18);
@@ -141,10 +164,11 @@ public sealed class DemoHealthSource(TimeProvider time, int person) : IHealthSou
                 exerciseType = "RUNNING",
                 displayName = "Laufen",
                 activeDuration = "2700s",
+                exerciseMetadata = new { hasGps = true },
                 metricsSummary = new
                 {
                     caloriesKcal = Math.Round(430 + (60 * load)),
-                    distanceMillimeters = Math.Round(6.8e6 + (1e6 * load)),
+                    distanceMillimeters = Math.Round(1000 * DemoDistance(load)),
                     averageHeartRateBeatsPerMinute = Int64(146 + (6 * load)),
                 },
             },

@@ -10,6 +10,11 @@ namespace HealthDataCollector.Web;
 /// <param name="RetryAt">Ende der Pause, wenn die Quelle die Anfragen begrenzt.</param>
 internal sealed record LastRun(DateTimeOffset At, SyncOutcome? Outcome, DateTimeOffset? RetryAt = null);
 
+/// <param name="Revoked">false, wenn die Quelle den Zugriff nicht widerrufen hat.</param>
+/// <param name="FilesDeleted">false, wenn ein Programm Dateien gesperrt hält. Der nächste Start löscht sie.</param>
+/// <param name="BackupsDeleted">false, wenn gewünschte Sicherungen nicht gelöscht werden konnten.</param>
+internal sealed record DeletedAccount(bool Revoked, bool FilesDeleted, bool BackupsDeleted);
+
 /// <summary>Ein Konto mit eigener Datenbank, eigener Anmeldung und eigenem Abruf.</summary>
 internal sealed partial class Account(
     AccountFolder folder,
@@ -20,6 +25,8 @@ internal sealed partial class Account(
     ISourceConnection connection,
     IRecordReader records,
     SyncService sync,
+    DatabaseMaintenance maintenance,
+    AccountBackup backup,
     TimeSpan interval,
     TimeProvider time,
     ILogger<Account> logger) : IDisposable
@@ -29,6 +36,9 @@ internal sealed partial class Account(
 
     private readonly Channel<bool> _requests =
         Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+
+    private readonly CancellationTokenSource _closing = new();
+    private Task _loop = Task.CompletedTask;
 
     public string Id => folder.Id;
 
@@ -61,23 +71,12 @@ internal sealed partial class Account(
 
     public DatabaseExport Export { get; } = new(new SqliteHealthExport(database, records), folder.DirectoryPath, folder.Profile.Source.ToString());
 
-    public DatabaseMaintenance Maintenance { get; } = new(database);
+    public DatabaseMaintenance Maintenance => maintenance;
 
-    /// <summary>null, wenn das Betriebssystem den freien Platz nicht nennt, zum Beispiel bei Netzwerkpfaden unter Windows.</summary>
-    public long? FreeDiskBytes
-    {
-        get
-        {
-            try
-            {
-                return new DriveInfo(Path.GetFullPath(folder.DirectoryPath)).AvailableFreeSpace;
-            }
-            catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
-        }
-    }
+    public AccountBackup Backup => backup;
+
+    /// <summary>null, wenn das Betriebssystem den freien Platz nicht nennt.</summary>
+    public long? FreeDiskBytes => DiskSpace.Free(folder.DirectoryPath);
 
     public ISourceConnection Connection => connection;
 
@@ -98,10 +97,25 @@ internal sealed partial class Account(
         sync.Dispose();
         connection.Dispose();
         database.Dispose();
+        _closing.Dispose();
     }
 
     /// <param name="passwordHash">null sperrt den Zugang.</param>
     public void SetPasswordHash(string? passwordHash) => folder.Update(profile => profile with { PasswordHash = passwordHash });
+
+    public void Rename(string name) => folder.Update(profile => profile with { Name = name });
+
+    /// <returns>false, solange ein anderer Zeitraum offen ist.</returns>
+    public bool TryReload(DayRange range, IReadOnlyCollection<string> dataTypeIds)
+    {
+        if (!sync.TryRequestReload(range, dataTypeIds))
+        {
+            return false;
+        }
+
+        RequestRun();
+        return true;
+    }
 
     public void RequestRun() => _requests.Writer.TryWrite(true);
 
@@ -114,20 +128,67 @@ internal sealed partial class Account(
     }
 
     /// <summary>Ruft Daten im festen Abstand ab und sofort, wenn jemand es anfordert.</summary>
-    public async Task RunLoopAsync(CancellationToken stoppingToken)
+    /// <returns>Endet mit der Anwendung oder mit dem Konto.</returns>
+    public Task Start(CancellationToken stoppingToken) => _loop = RunLoopAsync(stoppingToken);
+
+    /// <summary>Verhindert, dass der nächste Start das Konto wieder lädt, auch wenn das Löschen danach abbricht.</summary>
+    public void MarkDeleted() => folder.MarkDeleted();
+
+    /// <summary>Beendet den Abruf, trennt die Quelle und löscht alle Dateien des Kontos. Vorher <see cref="MarkDeleted"/> aufrufen.</summary>
+    public async Task<DeletedAccount> DeleteAsync(bool withBackups)
     {
+        await _closing.CancelAsync();
+        await _loop;
+        var revoked = false;
+        try
+        {
+            revoked = await connection.DisconnectAsync(CancellationToken.None);
+        }
+#pragma warning disable CA1031 // Was auch immer beim Widerruf scheitert, darf das Löschen nicht aufhalten.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogDeletionProblem(logger, Id, exception.GetType().Name);
+        }
+
+        Dispose();
+        var filesDeleted = await TryDeleteAsync(() => folder.DeleteAsync(database.Dispose));
+        var backupsDeleted = !withBackups || await TryDeleteAsync(() => Task.Run(backup.DeleteAll));
+        LogDeleted(logger, Id);
+        return new DeletedAccount(revoked, filesDeleted, backupsDeleted);
+    }
+
+    private async Task<bool> TryDeleteAsync(Func<Task> delete)
+    {
+        try
+        {
+            await delete();
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogDeletionProblem(logger, Id, exception.Message);
+            return false;
+        }
+    }
+
+    private async Task RunLoopAsync(CancellationToken applicationStopping)
+    {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(applicationStopping, _closing.Token);
+        var stoppingToken = ending.Token;
         await Task.Yield();
         try
         {
             while (!stoppingToken.IsCancellationRequested)
             {
                 await RunOnceAsync(stoppingToken);
+                await Task.Run(BackUpIfDue, stoppingToken);
                 await WaitForNextRunAsync(stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Die Anwendung wird beendet.
+            // Die Anwendung endet, oder das Konto wird gelöscht.
         }
     }
 
@@ -164,6 +225,24 @@ internal sealed partial class Account(
         }
     }
 
+    /// <summary>Scheitert die Sicherung, versucht es der nächste Lauf erneut.</summary>
+    private void BackUpIfDue()
+    {
+        try
+        {
+            if (backup.CreateIfDue())
+            {
+                LogBackup(logger, Id);
+            }
+        }
+#pragma warning disable CA1031 // Eine gescheiterte Sicherung darf den Abruf nicht anhalten.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogBackupFailure(logger, Id, exception.Message);
+        }
+    }
+
     private async Task<SyncOutcome> RunWithReportsAsync(CancellationToken stoppingToken)
     {
         LogStart(logger, Id, HistoryStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -186,6 +265,7 @@ internal sealed partial class Account(
     private string Describe(SyncStep step) => step.Phase switch
     {
         SyncPhase.Recent => $"neueste Tage {step.Percent} %, {step.DataTypeId} {Days(step.Range)}",
+        SyncPhase.Reload => $"angeforderte Tage {step.Percent} %, {step.DataTypeId} {Days(step.Range)}",
         SyncPhase.History => $"ältere Tage bis {HistoryStart:yyyy-MM-dd} {step.Percent} %, {step.DataTypeId} {Days(step.Range)}",
         _ => $"GPS-Strecken {step.Percent} %",
     };
@@ -241,4 +321,16 @@ internal sealed partial class Account(
 
     [LoggerMessage(LogLevel.Error, "Konto {Account}: Abruf abgebrochen")]
     private static partial void LogFailure(ILogger logger, string account, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "Konto {Account}: Datenbank gesichert")]
+    private static partial void LogBackup(ILogger logger, string account);
+
+    [LoggerMessage(LogLevel.Warning, "Konto {Account}: Sicherung gescheitert ({Reason}), der nächste Abruf versucht es erneut")]
+    private static partial void LogBackupFailure(ILogger logger, string account, string reason);
+
+    [LoggerMessage(LogLevel.Warning, "Konto {Account}: Löschen nicht vollständig ({Reason})")]
+    private static partial void LogDeletionProblem(ILogger logger, string account, string reason);
+
+    [LoggerMessage(LogLevel.Information, "Konto {Account}: gelöscht")]
+    private static partial void LogDeleted(ILogger logger, string account);
 }

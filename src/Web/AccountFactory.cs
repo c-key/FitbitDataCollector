@@ -28,9 +28,12 @@ internal sealed class AccountFactory(
         var database = new HealthDatabase(
             folder.DatabasePath, new SourceCatalog(folder.Profile.Source.ToString(), source.DataTypes), importer.Catalogs);
         var archive = new SqliteHealthArchive(database);
+        var interval = TimeSpan.FromMinutes(options.SyncIntervalMinutes);
         var settings = new SyncSettings(
             options.HistoryStart ?? DateOnly.FromDateTime(time.GetLocalNow().DateTime).AddYears(-3),
-            options.LateDataDays);
+            options.LateDataDays,
+            interval);
+        var maintenance = new DatabaseMaintenance(database);
         return new Account(
             folder,
             database,
@@ -40,7 +43,9 @@ internal sealed class AccountFactory(
             connection,
             records,
             new SyncService(source, tracks, archive, settings, time),
-            TimeSpan.FromMinutes(options.SyncIntervalMinutes),
+            maintenance,
+            new AccountBackup(options.Backup, folder, maintenance, time),
+            interval,
             time,
             loggers.CreateLogger<Account>());
     }
