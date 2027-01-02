@@ -22,6 +22,7 @@
   --limit-high: #d92d20;
   --limit-low: #2563eb;
   --warning: #d97706;
+  --irregular-rhythm: #a21caf;
   --zone-1: #94a3b8;
   --zone-2: #3b82f6;
   --zone-3: #22a06b;
@@ -38,6 +39,7 @@
     --limit-high: #ff7a6b;
     --limit-low: #7aa2ff;
     --warning: #f5b544;
+    --irregular-rhythm: #e879f9;
     --zone-1: #a3b1c4;
     --zone-2: #6ba4ff;
     --zone-3: #4cc38a;
@@ -182,11 +184,13 @@ dialog pre, dialog code, #fields-result { overflow-wrap: anywhere; white-space: 
 .settings dt { font-weight: 600; margin-top: 8px; }
 .settings dd { margin: 0; }
 .fields { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 10px 0; }
-.fields label { display: grid; gap: 4px; }
+.fields label { display: grid; grid-template-columns: minmax(0, auto); gap: 4px; min-width: 0; }
+.fields select { max-width: 100%; }
 .settings input[type="number"] { width: 7em; }
 .high { color: var(--limit-high); }
 .low { color: var(--limit-low); }
 .warning { color: var(--warning); }
+.rhythm-mark { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; background: var(--irregular-rhythm); opacity: .5; }
 
 .found { margin: 10px 0; padding-left: 20px; }
 .found li { margin-block: 10px; }

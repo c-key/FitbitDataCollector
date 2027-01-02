@@ -32,6 +32,8 @@ internal sealed class CollectorApp(IPAddress localAddress, params (string Key, s
         builder.UseSetting("Collector:DataDirectory", DataDirectory);
         builder.UseSetting("Logging:LogLevel:Default", "None");
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore", "None");
+        // Sonst bliebe von einem unerwarteten Fehler nur der Status 500 übrig.
+        builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore.Diagnostics", "Error");
         // Ohne Tage zum Abrufen nimmt ein Lauf im Hintergrund den Tests keine vorbereiteten Antworten weg.
         builder.UseSetting("Collector:HistoryStart", "2100-01-01");
         builder.UseSetting("Google:ClientId", "client");

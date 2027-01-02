@@ -281,6 +281,8 @@ Mocks gibt es nur für die eigenen Ports, nicht für SQLite oder `HttpClient`.
 
 `codeql.yml` sucht bei jedem Push auf `main`, bei Pull Requests und montags nach Sicherheitslücken im eigenen Code. Funde stehen auf GitHub unter „Security“, „Code scanning“ und sind nur mit Schreibrecht am Repo sichtbar. Für öffentliche Repos ist das kostenlos. Das „Default setup“ von GitHub muss ausgeschaltet bleiben, sonst lehnt GitHub die Ergebnisse dieses Workflows ab.
 
+`src/Web/wwwroot/vendor` ist ausgenommen. Dort liegt uPlot 1.6.32 unverändert. CodeQL meldete darin `assign()` als mögliche „prototype pollution“. Die Funktion führt nur Einstellungen des Diagramms zusammen, und deren Schlüssel stehen fest in `charts.js`. Messwerte und Texte aus der Datenbank kommen dort nicht an. Dependabot kennt die Datei nicht, neue Versionen von uPlot und ihre Sicherheitshinweise muss deshalb jemand von Hand prüfen.
+
 ### Wöchentliche Prüfungen
 
 Der Workflow `weekly.yml` läuft montags und lässt sich unter „Actions“ von Hand starten. Die Berichte liegen 30 Tage als Artefakt am Lauf.

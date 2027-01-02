@@ -8,7 +8,7 @@ public class ThemeTests
     public async Task Colors_are_available_before_the_login()
     {
         await using var app = CollectorApp.Local(
-            ("Collector:Password", CollectorApp.Password), ("Collector:Theme:Light:buttonText", "#112233"), ("Collector:Theme:Dark:accent", "#abcdef"));
+            ("Collector:Password", CollectorApp.Password), ("Collector:Theme:Light:buttonText", "#112233"), ("Collector:Theme:Light:irregularRhythm", "#445566"), ("Collector:Theme:Dark:accent", "#abcdef"));
         using var browser = app.CreateBrowser();
 
         var response = await browser.GetAsync("/theme.css", TestContext.Current.CancellationToken);
@@ -16,7 +16,7 @@ public class ThemeTests
         Assert.Equal("text/css", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(
             """
-            @media (prefers-color-scheme: light) { :root { --button-text: #112233; } }
+            @media (prefers-color-scheme: light) { :root { --button-text: #112233; --irregular-rhythm: #445566; } }
             @media (prefers-color-scheme: dark) { :root { --accent: #abcdef; --line: #abcdef; --button: #abcdef; --band: #abcdef33; } }
 
             """,

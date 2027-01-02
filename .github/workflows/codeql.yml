@@ -48,6 +48,9 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
+          # uPlot liegt unverändert bei. CodeQL soll nur eigenen Code melden, siehe docs/architektur.md.
+          config: |
+            paths-ignore: [src/Web/wwwroot/vendor]
       - if: matrix.language == 'csharp'
         run: dotnet build src/Web
       # Prüfsumme von https://services.gradle.org/distributions/gradle-9.9.4-wrapper.jar.sha256

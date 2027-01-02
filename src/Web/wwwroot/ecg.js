@@ -1,7 +1,8 @@
 import { request } from './api.js';
 import { ECG_RESULTS } from './ecg-result.js';
+import { loadRhythm } from './rhythm.js';
 import { svg } from './svg.js';
-import { date, number, time } from './time.js';
+import { DAY, date, number, time } from './time.js';
 
 const byId = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -14,6 +15,16 @@ const MM_PER_SECOND = 25;
 const MM_PER_MILLIVOLT = 10;
 const SECONDS_PER_ROW = 10;
 const WIDTH = SECONDS_PER_ROW * MM_PER_SECOND;
+
+/** So viele Tage vor dem EKG zählen Hinweise auf unregelmäßigen Herzrhythmus. */
+const RHYTHM_DAYS = 7;
+
+/** Ohne Hinweis entfällt die Zeile, denn „keine“ klänge nach einer Entwarnung. */
+function describeRhythm(notifications) {
+  const [{ start }] = notifications;
+  const latest = `${date(start)}, ${time(start)} Uhr`;
+  return notifications.length === 1 ? latest : `${notifications.length}, zuletzt ${latest}`;
+}
 
 /** Linien im Abstand von `step` Millimetern. */
 function grid(height, step, className) {
@@ -67,6 +78,7 @@ try {
       throw error.message === 'HTTP 404' ? new Error('Dieses EKG ist nicht gespeichert.') : error;
     }),
   ]);
+  const rhythm = await loadRhythm(account, ecg.start - RHYTHM_DAYS * DAY, ecg.start);
   const hasCurve = ecg.hertz > 0 && ecg.millivolts.length > 0;
   const owner = accounts.find(a => a.id === account)?.name ?? '';
   byId('title').textContent = `EKG von ${owner}`;
@@ -79,6 +91,7 @@ try {
     ecg.averageHeartRate !== null && fact('Ø Puls', `${number(ecg.averageHeartRate)} bpm`),
     hasCurve && fact('Dauer', `${number(ecg.millivolts.length / ecg.hertz)} s`),
     ecg.device && fact('Gerät', ecg.device),
+    rhythm.length > 0 && fact(`Hinweise auf unregelmäßigen Herzrhythmus in den ${RHYTHM_DAYS} Tagen davor`, describeRhythm(rhythm)),
   ].filter(Boolean));
   byId('no-curve').hidden = hasCurve;
   byId('scale').hidden = !hasCurve;

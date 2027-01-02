@@ -104,6 +104,22 @@ function drawLimits(plot, { limits: { low, lowWarning, highWarning, high }, zone
   ctx.restore();
 }
 
+/** Zeiträume mit Hinweis auf unregelmäßigen Herzrhythmus. In langen Ansichten wären sie ohne Mindestbreite unsichtbar. */
+function drawRhythm(plot, notifications) {
+  const { ctx, bbox } = plot;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+  ctx.clip();
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = color('--irregular-rhythm');
+  notifications.forEach(({ start, end }) => {
+    const left = plot.valToPos(start, 'x', true);
+    ctx.fillRect(left, bbox.top, Math.max(plot.valToPos(end, 'x', true) - left, 3 * devicePixelRatio), bbox.height);
+  });
+  ctx.restore();
+}
+
 /** Nimmt nahe Grenzen in die Achse auf. Ferne würden die Werte zu einer flachen Linie zusammendrücken. */
 function includeLimits(min, max, { low, lowWarning, highWarning, high }) {
   const reach = Math.max(max - min, Math.abs(max) * 0.05);
@@ -111,7 +127,7 @@ function includeLimits(min, max, { low, lowWarning, highWarning, high }) {
   return [Math.min(min, ...near), Math.max(max, ...near)];
 }
 
-function describe(series, index, data, sourceIndex) {
+function describe(series, index, data, sourceIndex, rhythm) {
   const value = index == null ? null : data[1][index];
   if (value == null) {
     return '';
@@ -122,7 +138,8 @@ function describe(series, index, data, sourceIndex) {
   const spread = series.aggregation === 'Average' && data[2][index] !== data[3][index]
     ? ` (${valueWithUnit(data[2][index], series.unit)} bis ${valueWithUnit(data[3][index], series.unit)})`
     : '';
-  return `${when}: ${valueWithUnit(value, series.unit)}${spread}${hasLimits(series) ? describeLimit(series, value) : ''}${series.sources.length > 1 ? `, ${series.sources[sourceIndex[index]]}` : ''}`;
+  const irregular = rhythm.some(({ start, end }) => start < data[0][index] + series.bucketSeconds && end >= data[0][index]);
+  return `${when}: ${valueWithUnit(value, series.unit)}${spread}${hasLimits(series) ? describeLimit(series, value) : ''}${series.sources.length > 1 ? `, ${series.sources[sourceIndex[index]]}` : ''}${irregular ? ', Hinweis auf unregelmäßigen Herzrhythmus' : ''}`;
 }
 
 /**
@@ -174,11 +191,12 @@ function addTouchZoom(target, getRange, { onPreview, onZoom }) {
 }
 
 /**
+ * @param rhythm Hinweise auf unregelmäßigen Herzrhythmus, die das Diagramm hinterlegt
  * @param onZoom erhält Anfang und Ende des gewählten Bereichs
  * @param onPreview dasselbe laufend während einer Geste
  * @param onBack Doppelklick
  */
-export function createChart(container, readout, series, range, { onZoom, onPreview, onBack }) {
+export function createChart(container, readout, series, range, rhythm, { onZoom, onPreview, onBack }) {
   let visible = range;
   const columns = insertGaps(series);
   const data = columns.slice(0, 4);
@@ -225,8 +243,8 @@ export function createChart(container, readout, series, range, { onZoom, onPrevi
     series: [{}, value, hidden, hidden],
     bands: isSum ? [] : [{ series: [3, 2], fill: color('--band') }],
     hooks: {
-      drawClear: [u => hasLimits(series) && drawLimits(u, series)],
-      setCursor: [u => { readout.textContent = describe(series, u.cursor.left < 0 ? null : u.cursor.idx, data, columns[4]); }],
+      drawClear: [u => hasLimits(series) && drawLimits(u, series), u => drawRhythm(u, rhythm)],
+      setCursor: [u => { readout.textContent = describe(series, u.cursor.left < 0 ? null : u.cursor.idx, data, columns[4], rhythm); }],
       setSelect: [u => {
         const { left, width } = u.select;
         if (width > 4) {

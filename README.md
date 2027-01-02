@@ -198,11 +198,12 @@ Formeln und Skalen wirken auf Diagramme, Übersicht und CSV-Export. Die Datenban
 
 ### Wochenbericht und Zusammenhänge
 
-Der Link „Auswertung“ öffnet eine Seite mit fünf Teilen:
+Der Link „Auswertung“ öffnet eine Seite mit diesen Teilen:
 
 - **Wochenbericht:** jede Messreihe im Vergleich mit der Woche davor, den acht Wochen davor und derselben Woche im Vorjahr
 - **Schlafrhythmus:** mittlere Schlafzeiten und wie stark der Beginn schwankt
 - **Auffällige Tage:** Werte weit außerhalb dessen, was in den 28 Tagen davor normal war
+- **Hinweise auf unregelmäßigen Herzrhythmus:** nur in Wochen, in denen es welche gibt
 - **Zusammenhänge:** der Collector sucht selbst, zum Beispiel zwischen Schlafdauer und Ruhepuls. Zwei Messreihen lassen sich auch frei wählen und als Punktdiagramm ansehen
 - **Wochentage:** an welchen Wochentagen eine Messreihe höher oder niedriger liegt
 
@@ -248,6 +249,7 @@ Hell und dunkel haben eigene Farben, der Browser wählt nach der Einstellung des
 | `line`, `grid` | Diagramme |
 | `deep`, `light`, `rem`, `awake`, `asleep` | Schlafphasen |
 | `limitHigh`, `limitLow`, `warning` | Über der oberen Grenze, unter der unteren, Warnbereich davor |
+| `irregularRhythm` | Zeitraum eines Hinweises auf unregelmäßigen Herzrhythmus in der Pulskurve |
 | `zone1` bis `zone5` | Pulszonen |
 
 Farben stehen als `#rrggbb`. Bei einem Schreibfehler startet der Collector nicht und nennt den falschen Eintrag. Änderungen gelten nach einem Neustart.
@@ -277,7 +279,7 @@ Lesen geht auch, während die Anwendung läuft.
 
 **EKG:** Die Tabelle „EKG“ nennt Zeit, Einordnung, Puls und Dauer. „Ansehen“ öffnet den Bericht mit der Kurve auf Millimeterpapier (25 mm/s, 10 mm/mV). Er lässt sich drucken oder als PDF speichern, die Messwerte gibt es als CSV. Google liefert keinen fertigen Bericht, der Collector zeichnet ihn aus den Messwerten. Die Einordnung stammt von Google und ist kein ärztlicher Befund. Garmin gibt EKGs über die Personal API nicht heraus.
 
-**Unregelmäßiger Herzrhythmus:** Meldet die Uhr Anzeichen für Vorhofflimmern, steht der Hinweis mit Zeitraum und Puls unter dem EKG. Die Messreihe „Hinweise auf unregelmäßigen Herzrhythmus“ zeigt sie über längere Zeit. Das kommt nur von Google und ist kein ärztlicher Befund. Ist die Funktion in der Fitbit-App nicht eingeschaltet, gibt es keine Hinweise.
+**Unregelmäßiger Herzrhythmus:** Meldet die Uhr Anzeichen für Vorhofflimmern, steht der Hinweis mit Zeitraum und Puls unter dem EKG. Die Messreihe „Hinweise auf unregelmäßigen Herzrhythmus“ zeigt sie über längere Zeit. Die Pulskurve ist während eines Hinweises farbig hinterlegt, der Wochenbericht nennt die Hinweise der Woche und der EKG-Bericht die der 7 Tage davor. Das kommt nur von Google und ist kein ärztlicher Befund. Ist die Funktion in der Fitbit-App nicht eingeschaltet, gibt es keine Hinweise.
 
 **Export:** Der Knopf „Export“ lädt alle Daten eines Kontos als eine Datei herunter. Mit Passwort entsteht ein mit AES-256 verschlüsseltes ZIP, ohne Passwort eine lesbare SQLite-Datei.
 

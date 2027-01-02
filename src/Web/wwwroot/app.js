@@ -1,5 +1,6 @@
 import { post, put, remove, request } from './api.js';
 import { createChart } from './charts.js';
+import { loadRhythm } from './rhythm.js';
 import { ECG_RESULTS } from './ecg-result.js';
 import { openImport } from './import.js';
 import { renderSleep } from './sleep.js';
@@ -262,7 +263,7 @@ async function loadData() {
     request(accountPath(`sleep?from=${from}&to=${to}`)),
     request(accountPath(`exercises?from=${from}&to=${to}`)),
     request(accountPath(`ecgs?from=${from}&to=${to}`)),
-    request(accountPath(`rhythm?from=${from}&to=${to}`)),
+    loadRhythm(state.account, from, to),
     request(accountPath(`notes?from=${from}&to=${to}`)),
     ...wanted.map(async ({ metric, source }) => ({
       ...await request(accountPath(`series?metric=${encodeURIComponent(metric.key)}&from=${from}&to=${to}&points=${points}${sourceQuery(source)}`)),
@@ -275,7 +276,7 @@ async function loadData() {
     return;
   }
 
-  renderCharts(series);
+  renderCharts(series, rhythm);
   byId('sleep-panel').hidden = sleep.length === 0;
   renderSleep(byId('sleep'), sleep);
   renderExercises(exercises);
@@ -287,7 +288,7 @@ async function loadData() {
 
 const sourceQuery = source => (source ? `&source=${encodeURIComponent(source)}` : '');
 
-function renderCharts(allSeries) {
+function renderCharts(allSeries, rhythm) {
   state.charts.forEach(chart => chart.destroy());
   state.charts = [];
   const container = byId('charts');
@@ -314,10 +315,16 @@ function renderCharts(allSeries) {
         readout,
         element('a', { href: accountPath(`export.csv?metric=${encodeURIComponent(series.key)}&${days}${sourceQuery(series.source)}`), textContent: 'CSV' })),
       plot);
-    return { card, plot, readout, series };
+    const marked = series.key === 'heart_rate' && series.time.length > 0 ? rhythm : [];
+    if (marked.length > 0) {
+      card.append(element('p', { className: 'hint' },
+        element('span', { className: 'rhythm-mark' }), 'Hinweis auf unregelmäßigen Herzrhythmus'));
+    }
+
+    return { card, plot, readout, series, marked };
   });
   container.replaceChildren(...cards.map(c => c.card));
-  state.charts = cards.filter(c => c.series.time.length > 0).map(c => createChart(c.plot, c.readout, c.series, state.range, {
+  state.charts = cards.filter(c => c.series.time.length > 0).map(c => createChart(c.plot, c.readout, c.series, state.range, c.marked, {
     onZoom: guarded(setRange),
     onPreview: previewRange,
     onBack: guarded(zoomBack),

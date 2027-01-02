@@ -1,6 +1,7 @@
 import { request } from './api.js';
+import { loadRhythm } from './rhythm.js';
 import { svg } from './svg.js';
-import { DAY, date, dayMonth, duration, isoDate, number } from './time.js';
+import { DAY, date, dateTime, dayMonth, duration, isoDate, number } from './time.js';
 
 const byId = id => document.getElementById(id);
 const account = new URLSearchParams(location.search).get('account') ?? '';
@@ -80,6 +81,9 @@ function describeSleep(sleep, usual) {
 const describeUnusual = ([day, entries]) => `${date(seconds(day))}: `
   + entries.map(({ metric, value, usual }) => `${metric.label} ${withUnit(value, metric)} statt ${withUnit(usual, metric)}`).join(', ');
 
+const describeRhythm = ({ start, end, lowestHeartRate, highestHeartRate }) => `${dateTime(start)} bis ${dateTime(end)}`
+  + (lowestHeartRate === null ? '' : `, Puls ${number(lowestHeartRate)} bis ${number(highestHeartRate)} bpm`);
+
 async function loadWeek(day) {
   const buttons = [byId('earlier'), byId('later')];
   buttons.forEach(button => { button.disabled = true; });
@@ -89,6 +93,7 @@ async function loadWeek(day) {
     lastWeek = answer.lastWeek;
     const { metrics, unusualDays, sleep, usualSleep, days } = answer.week;
     const start = seconds(week);
+    const rhythm = await loadRhythm(account, start, start + 7 * DAY);
     const running = days < 7 ? `, ${days === 1 ? 'erst 1 Tag' : `erst ${days} Tage`}, verglichen mit denselben Wochentagen` : '';
     byId('week').textContent = `${dayMonth(start)} bis ${date(start + 6 * DAY)}${running}`;
     byId('week-table').replaceChildren(...metrics.map(weekRow));
@@ -102,6 +107,8 @@ async function loadWeek(day) {
 
     byId('sleep-rhythm').textContent = describeSleep(sleep, usualSleep);
     byId('unusual').replaceChildren(...(unusualDays.length > 0 ? [...Map.groupBy(unusualDays, entry => entry.day)].map(describeUnusual) : ['Kein Tag fällt auf.']).map(text => element('li', text)));
+    byId('rhythm-panel').hidden = rhythm.length === 0;
+    byId('rhythm').replaceChildren(...rhythm.toReversed().map(found => element('li', describeRhythm(found))));
     showMessage(null);
   } finally {
     byId('earlier').disabled = week === null;

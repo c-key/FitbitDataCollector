@@ -35,6 +35,7 @@ internal static partial class Theme
         ["limitHigh"] = "--limit-high",
         ["limitLow"] = "--limit-low",
         ["warning"] = "--warning",
+        ["irregularRhythm"] = "--irregular-rhythm",
         ["zone1"] = "--zone-1",
         ["zone2"] = "--zone-2",
         ["zone3"] = "--zone-3",
