@@ -77,6 +77,18 @@ main { max-width: 1400px; margin: 0 auto; padding: 16px 20px; display: grid; gri
 .spacer { flex: 1; }
 .toolbar { gap: 8px 16px; }
 .group { gap: 4px; }
+.icon { display: inline-flex; padding: 6px 9px; }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#choose-metrics { margin-left: auto; }
+#choose-date { display: none; }
+@media (max-width: 600px) {
+  #period { column-gap: 8px; }
+  #choose-date { display: inline-flex; }
+  #calendar { order: 1; flex-basis: 100%; }
+  #calendar:not(.open) { display: none; }
+  #calendar + .group ~ .group { order: 2; }
+  #range { order: 3; }
+}
 
 button, select, input, .button {
   font: inherit;
@@ -90,7 +102,7 @@ button, select, input, .button {
 button, .button { cursor: pointer; text-decoration: none; }
 button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
-button[aria-pressed="true"], .primary { background: var(--button); border-color: var(--button); color: var(--button-text); }
+button[aria-expanded="true"], .primary { background: var(--button); border-color: var(--button); color: var(--button-text); }
 input[type="checkbox"] { padding: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 a { color: var(--accent); }
@@ -125,7 +137,7 @@ progress { display: block; width: 100%; margin: 8px 0; accent-color: var(--accen
 @media (prefers-reduced-motion: reduce) { .busy::before { animation-duration: 4s; } }
 summary { cursor: pointer; }
 
-#metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; margin-top: 10px; }
+#metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; }
 #metrics label { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 8px; padding: 2px 0; }
 #metrics small { text-align: right; font-variant-numeric: tabular-nums; }
 fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }

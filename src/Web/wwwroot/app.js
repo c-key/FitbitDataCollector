@@ -191,9 +191,10 @@ function renderRange() {
     byId('day').value = isoDate(lastShownDay());
   }
 
-  for (const button of byId('presets').children) {
-    button.setAttribute('aria-pressed', String(to === endOfToday() && to - from === button.dataset.days * DAY));
-  }
+  // Passt keine der Längen, zeigt die Auswahl ihren Platzhalter. Nur so lässt sich dieselbe Länge erneut wählen.
+  const days = String((to - from) / DAY);
+  const isPreset = to === endOfToday() && [...byId('presets').options].some(option => option.value === days);
+  byId('presets').value = isPreset ? days : '';
 }
 
 // --- Messreihen
@@ -786,7 +787,15 @@ async function start() {
   schedulePoll(2000);
 }
 
-byId('presets').addEventListener('click', guarded(event => event.target.dataset.days && showPreset(Number(event.target.dataset.days))));
+byId('presets').addEventListener('change', guarded(event => showPreset(Number(event.target.value))));
+byId('choose-metrics').addEventListener('click', () => {
+  byId('metrics').hidden = !byId('metrics').hidden;
+  byId('choose-metrics').ariaExpanded = String(!byId('metrics').hidden);
+});
+// Den Knopf gibt es nur auf schmalen Bildschirmen, sonst ist die Datumsauswahl immer sichtbar.
+byId('choose-date').addEventListener('click', () => {
+  byId('choose-date').ariaExpanded = String(byId('calendar').classList.toggle('open'));
+});
 byId('unit').addEventListener('change', guarded(showDate));
 byId('day').addEventListener('change', guarded(showDate));
 byId('back').addEventListener('click', guarded(() => shift(-1)));

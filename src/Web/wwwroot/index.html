@@ -40,15 +40,19 @@
       <p class="hint" id="progress-detail"></p>
     </section>
 
-    <nav class="toolbar" aria-label="Zeitraum">
-      <div class="group" id="presets">
-        <button type="button" data-days="1">Heute</button>
-        <button type="button" data-days="7">7 Tage</button>
-        <button type="button" data-days="30">30 Tage</button>
-        <button type="button" data-days="90">90 Tage</button>
-        <button type="button" data-days="365">365 Tage</button>
-      </div>
-      <div class="group">
+    <nav class="toolbar" id="period" aria-label="Zeitraum">
+      <select id="presets" aria-label="Zeitraum bis heute">
+        <option value="" disabled hidden>Bis heute …</option>
+        <option value="1">Heute</option>
+        <option value="7">7 Tage</option>
+        <option value="30">30 Tage</option>
+        <option value="90">90 Tage</option>
+        <option value="365">365 Tage</option>
+      </select>
+      <button id="choose-date" class="icon" type="button" aria-label="Datum wählen" title="Datum wählen" aria-expanded="false" aria-controls="calendar">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h14v13H3zM3 8.5h14M6.5 2.5v4M13.5 2.5v4"/></svg>
+      </button>
+      <div class="group" id="calendar">
         <select id="unit" aria-label="Länge des Zeitraums">
           <option value="day">Tag</option>
           <option value="week">Woche</option>
@@ -56,6 +60,8 @@
           <option value="year">Jahr</option>
         </select>
         <input id="day" type="date" min="1970-01-01" max="2099-12-31" aria-label="Datum im Zeitraum">
+      </div>
+      <div class="group">
         <button id="back" type="button" aria-label="Früherer Zeitraum">◀</button>
         <button id="forward" type="button" aria-label="Späterer Zeitraum">▶</button>
       </div>
@@ -65,12 +71,12 @@
         <button id="undo" type="button">Zoom zurück</button>
       </div>
       <strong id="range"></strong>
+      <button id="choose-metrics" class="icon" type="button" aria-label="Messreihen auswählen" title="Messreihen auswählen" aria-expanded="false" aria-controls="metrics">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5l1.5 1.5L6 3.5M2 10.5L3.5 12 6 9M2 16l1.5 1.5L6 14.5M9 5h9M9 10.5h9M9 16h9"/></svg>
+      </button>
     </nav>
 
-    <details class="panel">
-      <summary>Messreihen auswählen</summary>
-      <div id="metrics"></div>
-    </details>
+    <section class="panel" id="metrics" aria-label="Messreihen" hidden></section>
 
     <p class="hint mouse">In einem Diagramm ziehen vergrößert alle Diagramme, ein Doppelklick geht einen Schritt zurück.</p>
     <p class="hint touch">Zwei Finger in einem Diagramm zoomen und verschieben alle Diagramme, doppelt tippen geht einen Schritt zurück.</p>
