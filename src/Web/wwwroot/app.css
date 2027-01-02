@@ -140,8 +140,14 @@ progress { display: block; width: 100%; margin: 8px 0; accent-color: var(--accen
 @media (prefers-reduced-motion: reduce) { .busy::before { animation-duration: 4s; } }
 summary { cursor: pointer; }
 
-#metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; }
-#metrics label { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 8px; padding: 2px 0; }
+/* Spalten statt Raster: Im Raster wäre jede Gruppe so hoch wie die längste ihrer Zeile. */
+#metrics { columns: 270px; column-gap: 28px; }
+#metrics fieldset { border: 0; margin: 0; padding: 0 0 12px; break-inside: avoid; }
+/* Mehr als zwölf Einträge: Die Gruppe läuft in der nächsten Spalte weiter. */
+#metrics fieldset:has(label:nth-of-type(13)) { break-inside: auto; }
+#metrics label { break-inside: avoid; }
+#metrics legend { padding: 0; font-weight: 600; }
+#metrics label { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 8px; }
 #metrics small { text-align: right; font-variant-numeric: tabular-nums; }
 fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
 
