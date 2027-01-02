@@ -170,7 +170,7 @@
       <p>Google verlangt dafür einmalig ein eigenes Cloud-Projekt. Der Collector kennt noch keine Client-ID und kein Client-Secret.</p>
       <ol>
         <li>Lege in der <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> ein Projekt an und aktiviere die „Google Health API“. Google beschreibt das in einer <a href="https://developers.google.com/health/setup" target="_blank" rel="noopener noreferrer">Anleitung</a>.</li>
-        <li>Wähle unter „Audience“ den Typ „External“ und trage dein Google-Konto als Testnutzer ein.</li>
+        <li>Wähle unter „Audience“ den Typ „External“ und stelle das Projekt mit „Publish app“ auf „In production“. Sonst endet jede Anmeldung nach 7 Tagen.</li>
         <li>Füge unter „Data Access“ die lesenden Scopes der Health API hinzu.</li>
         <li>Lege einen OAuth-Client vom Typ „Web application“ an, mit dieser Redirect-URI: <code id="redirect-uri"></code></li>
         <li>Hinterlege beide Werte im Projektordner und starte den Collector neu:

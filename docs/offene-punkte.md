@@ -2,15 +2,9 @@
 
 Stand: 2. Januar 2027
 
-## Zu entscheiden
-
-1. **Google-Projekt auf „Testing“ oder „In production“?** Bei „Testing“ musst du jedes Konto alle 7 Tage neu verbinden. „In production“ ohne Prüfung durch Google erlaubt bis zu 100 Nutzer und zeigt eine Warnung.
-2. **Zugriff auf das NAS** per SSH-Tunnel oder per HTTPS mit eigener Domain? Beide Wege beschreibt die README.
-3. **Messwerte komprimieren?** Ein Jahr Puls im Sekundentakt schrumpft von 554 auf 41 MB, dafür zeigen SQL-Werkzeuge die Einzelwerte nicht mehr an. Messwerte und Abwägung stehen in [architektur.md](architektur.md#kompression). Empfehlung: erst den echten Takt prüfen. Liefert Google nur alle 5 Sekunden einen Wert, sind es rund 110 MB im Jahr.
-
 ## Noch zu prüfen
 
-1. **Abruf gegen die echte Google-API.** Dafür braucht es ein Cloud-Projekt mit Client-ID. Feldnamen und Filter folgen der Google-Dokumentation, Abweichungen zeigt die Tabelle „Stand der Datentypen“ in der Oberfläche.
+1. **Abruf gegen die echte Google-API.** Garmin ist mit einem echten Konto bestätigt, Google noch nicht. Dafür braucht es ein [Cloud-Projekt](../README.md#google-einrichten) im Status „In production“. Bleibt die Anmeldung dort länger als 7 Tage bestehen? Feldnamen und Filter folgen der Google-Dokumentation, Abweichungen zeigt die Tabelle „Stand der Datentypen“ in der Oberfläche.
 2. **Scope `nutrition.readonly`.** Er steht in der Dokumentation, aber nicht in der maschinenlesbaren Beschreibung der API. Lehnt Google ihn ab, hilft `Google:ExcludedScopes`.
 3. **Takt der Daten.** Google nennt 1 Sekunde für den Puls, andere Quellen nennen 5 Sekunden. Die Spalte „Takt“ unter „Stand der Datentypen“ zeigt es nach dem ersten Abruf.
 4. **Dauer des ersten Abrufs.** Drei Jahre Puls im Sekundentakt sind etwa 10.000 Anfragen. Bei 1 Sekunde je Anfrage dauert das rund 3 Stunden. Ein Abbruch ist unschädlich, der nächste Lauf macht weiter.
@@ -28,11 +22,10 @@ Stand: 2. Januar 2027
 
 ## Garmin
 
-Der Abruf ist eingebaut. Garmin ist erreichbar und lehnt einen erfundenen Schlüssel mit einer verständlichen Meldung ab, der Ablauf der Anmeldung folgt dem [offiziellen Python-Client](https://github.com/garmin/connect-personal-api-python). Zu prüfen mit einem echten Schlüssel:
+Der Abruf läuft mit einem echten Konto. „Felder prüfen“ fand am 1. Januar 2027 nur bei Schlaf, VO2max und Fitnessalter unbekannte Felder. Der Ablauf der Anmeldung folgt dem [offiziellen Python-Client](https://github.com/garmin/connect-personal-api-python). Noch zu prüfen:
 
-- Stimmen Feldnamen und Zeiten? Abweichungen zeigt „Stand der Datentypen“.
-- Schickt Garmin Felder, die in der Beschreibung fehlen? Auf der Seite „Datenbank“ listet „Felder prüfen“ sie auf, ohne Werte. Die bekannten Namen stehen in `src/Garmin/garmin-fields.txt`.
-- Was antwortet Garmin auf die Frage nach Zyklusdaten, wenn ein Konto keine hat? Eine leere Antwort und 404 gelten als „keine Daten“, alles andere steht als Fehler in „Stand der Datentypen“.
+- Stimmen Werte und Uhrzeiten mit der Garmin-App überein?
+- Kommen Zyklusdaten richtig an? Das geprüfte Konto hat keine.
 - Wie viele Anfragen erlaubt Garmin? Öffentlich steht dazu nichts, und Garmin darf die Grenze jederzeit ändern. Ein [Entwickler hat gemessen](https://github.com/ryanbr/noop/issues/2924), dass 300 Anfragen im Abstand von 0,3 Sekunden ohne Drosselung durchgehen. Diesen Abstand hält der Collector ein. Meldet Garmin ein Limit, [pausiert er](architektur.md#limits-der-quellen). Mit einem echten Limit ist das nicht geprüft.
 
 Was der Collector bewusst nicht abruft, steht in [messreihen.md](messreihen.md#nicht-abgerufen). Strecken liefert Garmin als FIT-Datei im ZIP. Die zeitliche Abfolge der Schlafphasen gibt die API nicht heraus, nur die Summen.

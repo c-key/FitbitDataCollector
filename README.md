@@ -17,7 +17,7 @@ Holt deine Gesundheitsdaten von Fitbit (Google Health API) und Garmin Connect, s
 Fitbit hat seine eigene Web API abgeschaltet, deshalb nutzt das Projekt den Nachfolger von Google.
 Das Projekt ist kein Produkt von Google, Fitbit oder Garmin und kein Medizinprodukt.
 
-**Stand:** Ein Abruf mit einem echten Konto bei Google oder Garmin ist noch nicht bestätigt, getestet ist gegen nachgestellte Antworten und im Demo-Modus. Der Import ist mit nachgebauten Dateien getestet, nicht mit echten Exporten. Die Android-App ist noch auf keinem Gerät gelaufen.
+**Stand:** Der Abruf bei Garmin läuft mit einem echten Konto. Bei Google ist er nur gegen nachgestellte Antworten getestet. Der Import ist mit nachgebauten Dateien getestet, nicht mit echten Exporten. Die Android-App ist noch auf keinem Gerät gelaufen.
 Siehe [offene Punkte](docs/offene-punkte.md).
 
 ## Ausprobieren ohne Konto
@@ -35,11 +35,13 @@ Dann <http://localhost:5080> öffnen. Der Demo-Modus zeigt erfundene Daten aus e
 Einmalig, Anleitung von Google: <https://developers.google.com/health/setup>
 
 1. In der Google Cloud Console ein Projekt anlegen und die **Google Health API** aktivieren.
-2. Unter „Audience“ den Typ **External** wählen und jedes Google-Konto, das du abrufen willst, als Testnutzer eintragen.
+2. Unter „Audience“ den Typ **External** wählen und mit „Publish app“ auf **In production** stellen. Bleibt das Projekt auf „Testing“, beendet Google jede Anmeldung nach 7 Tagen.
 3. Unter „Data Access“ die lesenden Scopes der Health API (`googlehealth.….readonly`) hinzufügen.
 4. Einen OAuth-Client vom Typ **Web application** anlegen mit der Redirect-URI `http://localhost:5080/auth/callback`.
 
-Solange das Projekt auf „Testing“ steht, läuft jede Anmeldung nach 7 Tagen ab. Mit „In production“ entfällt das, Google zeigt dann bei der Anmeldung eine Warnung vor einer ungeprüften App.
+Beim Verbinden warnt Google vor einer ungeprüften App, weil Google dein Projekt nicht kontrolliert hat. Über „Advanced“ geht es weiter. Eine Prüfung brauchst du bis 100 Nutzer nicht. „In production“ veröffentlicht keine Daten, sie bleiben auf deinem Rechner.
+
+Hast du schon vorher im Status „Testing“ verbunden, verbinde das Konto nach dem Umstellen einmal neu.
 
 Lehnt Google die Anmeldung mit `invalid_scope` ab, kannst du einzelne Scopes weglassen:
 
