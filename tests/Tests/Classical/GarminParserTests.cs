@@ -290,6 +290,38 @@ public class GarminParserTests
         Assert.All(GarminDataTypeCatalog.All, type => Assert.Empty(Parse(type.Id, json)));
 
     [Fact]
+    public void Highest_heart_rate_is_the_single_value_and_not_the_mean()
+    {
+        var point = Assert.Single(Parse("daily-recovery", """
+            {"calendarDate":"2026-07-15","minHeartRate":46,"maxHeartRate":151,"minAvgHeartRate":49,"maxAvgHeartRate":139}
+            """));
+
+        Assert.Equal((46, 151), (Value(point, "heart_rate_low"), Value(point, "heart_rate_peak")));
+        Assert.Equal(139, Value(point, "heart_rate_max_average"));
+    }
+
+    [Fact]
+    public void Detected_activities_come_from_the_body_battery_events()
+    {
+        var point = Assert.Single(Parse("daily-activity", """
+            {"data":[{"calendarDate":"2026-07-15","movement":{"steps":{"value":9000}},"bodyBattery":{"activityEvents":[
+              {"eventType":"SLEEP","eventStartTimeGmt":"2026-07-14T21:00:00.0","eventStartTimeLocal":"2026-07-14T23:00:00.0","durationInMillis":28800000},
+              {"eventType":"ACTIVITY","eventStartTimeGmt":"2026-07-15T10:00:00.0","eventStartTimeLocal":"2026-07-15T12:00:00.0","activityType":"walking","durationInMillis":1200000},
+              {"eventType":"ACTIVITY","eventStartTimeGmt":"2026-07-15T14:00:00.0","eventStartTimeLocal":"2026-07-15T16:00:00.0","activityName":"Hofrunde","durationInMillis":600000},
+              {"eventType":"ACTIVITY","eventStartTimeGmt":"2026-07-15T15:00:00.0","eventStartTimeLocal":"2026-07-15T17:00:00.0","activityType":"other","durationInMillis":600000},
+              {"eventType":"ACTIVITY","durationInMillis":600000}]}}]}
+            """));
+
+        Assert.Equal(
+            [
+                new(Midnight.AddHours(12), Midnight.AddHours(12).AddMinutes(20), 120, "Gehen"),
+                new(Midnight.AddHours(16), Midnight.AddHours(16).AddMinutes(10), 120, "Hofrunde"),
+                new(Midnight.AddHours(17), Midnight.AddHours(17).AddMinutes(10), 120, "Aktivität"),
+            ],
+            new GarminRecordReader().ReadDetectedActivities(Stored(point)));
+    }
+
+    [Fact]
     public void Daily_vitals_include_extremes_and_stress_minutes()
     {
         var point = Assert.Single(Parse("daily-vitals", """

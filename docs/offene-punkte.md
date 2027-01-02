@@ -33,7 +33,8 @@ Danach den Absatz „Noch nicht mit echten Daten geprüft“ in `CHANGELOG.md` u
 
 Der Abruf läuft mit einem echten Konto. „Felder prüfen“ fand am 1. Januar 2027 nur bei Schlaf, VO2max und Fitnessalter unbekannte Felder. Der Ablauf der Anmeldung folgt dem [offiziellen Python-Client](https://github.com/garmin/connect-personal-api-python). Noch zu prüfen:
 
-- Stimmen Werte und Uhrzeiten mit der Garmin-App überein?
+- Stimmen Werte und Uhrzeiten mit der Garmin-App überein? Schritte, Schlafdauer, HRV und Ruhepuls passen. Die Pulsspitze des Tages liest der Collector seit dem 2. Januar 2027, der Vergleich steht aus.
+- Stehen automatisch erkannte Aktivitäten in den Ereignissen zu Body Battery? Die Beschreibung der API legt es nahe, bestätigt ist es nicht.
 - Kommen Zyklusdaten richtig an? Das geprüfte Konto hat keine.
 - Wie viele Anfragen erlaubt Garmin? Öffentlich steht dazu nichts, und Garmin darf die Grenze jederzeit ändern. Ein [Entwickler hat gemessen](https://github.com/ryanbr/noop/issues/2924), dass 300 Anfragen im Abstand von 0,3 Sekunden ohne Drosselung durchgehen. Diesen Abstand hält der Collector ein. Meldet Garmin ein Limit, [pausiert er](architektur.md#limits-der-quellen). Mit einem echten Limit ist das nicht geprüft.
 - Kommen die GPS-Strecken richtig an? Garmin liefert sie als FIT-Datei im ZIP. Der Leser dafür ist selbst geschrieben und nur mit nachgebauten Dateien getestet.

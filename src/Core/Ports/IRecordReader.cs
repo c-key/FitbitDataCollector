@@ -9,6 +9,10 @@ public interface IRecordReader
 
     ExerciseSession? ReadExercise(StoredRecord stored);
 
+    /// <summary>Erkannte Aktivitäten eines Tages.</summary>
+    /// <param name="stored">Ein Eintrag des Datentyps „daily-activity“.</param>
+    IReadOnlyList<DetectedActivity> ReadDetectedActivities(StoredRecord stored);
+
     /// <returns>null, wenn die Quelle keine EKGs liefert.</returns>
     Electrocardiogram? ReadElectrocardiogram(StoredRecord stored);
 

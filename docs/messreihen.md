@@ -1,6 +1,6 @@
 # Messreihen
 
-Google liefert 147 Messreihen, Garmin 242. Dazu kommen Messreihen aus importierten Dateien, sie stehen in der zweiten Tabelle. Die Spalten „Google“ und „Garmin“ nennen den Datentyp, aus dem eine Messreihe kommt. Was ein Konto davon hat, hängt vom Gerät ab.
+Google liefert 147 Messreihen, Garmin 244. Dazu kommen Messreihen aus importierten Dateien, sie stehen in der zweiten Tabelle. Die Spalten „Google“ und „Garmin“ nennen den Datentyp, aus dem eine Messreihe kommt. Was ein Konto davon hat, hängt vom Gerät ab.
 
 | Schlüssel | Bezeichnung | Einheit | Google | Garmin |
 |---|---|---|---|---|
@@ -155,8 +155,8 @@ Google liefert 147 Messreihen, Garmin 242. Dazu kommen Messreihen aus importiert
 | `floors_descended` | Etagen abwärts | Etagen |  | `daily-activity` |
 | `wheelchair_pushes` | Schübe im Rollstuhl | Schübe |  | `daily-activity` |
 | `calories_resting` | Kalorien in Ruhe | kcal |  | `daily-activity` |
-| `heart_rate_min` | Niedrigster Puls des Tages | bpm |  | `daily-vitals` |
-| `heart_rate_max` | Höchster Puls des Tages | bpm |  | `daily-vitals` |
+| `heart_rate_min` | Niedrigstes Pulsmittel des Tages | bpm |  | `daily-vitals` |
+| `heart_rate_max` | Höchstes Pulsmittel des Tages | bpm |  | `daily-vitals` |
 | `heart_rate_alerts` | Pulswarnungen | Anzahl |  | `daily-vitals` |
 | `respiratory_rate_day` | Atemfrequenz über den Tag | 1/min |  | `daily-vitals` |
 | `respiratory_rate_min` | Niedrigste Atemfrequenz des Tages | 1/min |  | `daily-vitals` |
@@ -321,6 +321,8 @@ Google liefert 147 Messreihen, Garmin 242. Dazu kommen Messreihen aus importiert
 | `resting_heart_rate_week` | Ruhepuls im Wochenmittel | bpm |  | `daily-recovery` |
 | `heart_rate_min_average` | Niedrigster Puls über zwei Minuten | bpm |  | `daily-recovery` |
 | `heart_rate_max_average` | Höchster Puls über zwei Minuten | bpm |  | `daily-recovery` |
+| `heart_rate_low` | Niedrigster Puls des Tages | bpm |  | `daily-recovery` |
+| `heart_rate_peak` | Höchster Puls des Tages | bpm |  | `daily-recovery` |
 | `body_battery_wake` | Body Battery beim Aufwachen | von 100 |  | `daily-recovery` |
 | `body_battery_sleep` | Body Battery im Schlaf geladen | Punkte |  | `daily-recovery` |
 | `nutrition_added_sugar` | Zugesetzter Zucker | g |  | `nutrition-log` |

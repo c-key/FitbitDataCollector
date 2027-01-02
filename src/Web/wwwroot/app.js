@@ -475,7 +475,7 @@ function renderExercises(exercises) {
   byId('exercise-panel').hidden = exercises.length === 0;
   byId('exercises').replaceChildren(...exercises.map(exercise => element('tr', {},
     cell(dateTime(exercise.start), ''),
-    cell(exercise.title, ''),
+    cell(exercise.isDetected ? `${exercise.title}, automatisch erkannt` : exercise.title, ''),
     cell(exercise.minutes == null ? '' : duration(exercise.minutes)),
     cell(exercise.distanceKm == null ? '' : `${number(exercise.distanceKm)} km`),
     cell(exercise.calories == null ? '' : `${number(exercise.calories)} kcal`),

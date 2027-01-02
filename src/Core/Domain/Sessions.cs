@@ -28,3 +28,6 @@ public sealed record ExerciseSession(
     double? DistanceKm,
     double? Calories,
     double? AverageHeartRate);
+
+/// <summary>Eine Bewegung, die die Uhr ohne gestartetes Training erkannt hat.</summary>
+public sealed record DetectedActivity(DateTime Start, DateTime End, int OffsetMinutes, string Title);

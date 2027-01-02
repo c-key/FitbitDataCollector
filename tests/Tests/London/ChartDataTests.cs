@@ -89,6 +89,34 @@ public class ChartDataTests
         Assert.Null(new ChartData(_queries).GetSeries("unknown", DateTime.UnixEpoch, DateTime.UnixEpoch.AddDays(1), 800, Later));
     }
 
+    [Theory]
+    [InlineData(300)]
+    [InlineData(86_400)]
+    public void Heart_rate_reaches_the_peak_of_the_day_even_if_the_curve_does_not(int bucketSeconds)
+    {
+        Have(HeartRate, bucketSeconds, (Monday, 120));
+        Have(HeartRate with { Key = "heart_rate_low" }, 86_400, (Monday, 47));
+        Have(HeartRate with { Key = "heart_rate_peak" }, 86_400, (Monday, 150), (Monday.AddDays(1), 190));
+
+        var chart = Get(HeartRate, Monday, 7);
+
+        // Am zweiten Tag gibt es keine Kurve, seine Spitze zählt deshalb nicht.
+        Assert.Equal(new SeriesSummary(120, 47, 150, null), chart.Summary);
+        Assert.Equal(bucketSeconds == 86_400 ? (47, 150) : (120, 120), (chart.Series.Points[0].Min, chart.Series.Points[0].Max));
+    }
+
+    [Fact]
+    public void Peak_of_the_day_says_nothing_about_a_part_of_it()
+    {
+        Have(HeartRate, 300, (Monday, 120));
+        Have(HeartRate with { Key = "heart_rate_peak" }, 86_400, (Monday, 150));
+        var start = Monday.ToDateTime(TimeOnly.MinValue);
+
+        var chart = new ChartData(_queries).GetSeries("heart_rate", start, start.AddHours(6), 800, Later)!;
+
+        Assert.Equal(120, chart.Summary!.Max);
+    }
+
     [Fact]
     public void Stack_keeps_the_parts_of_a_bar_in_proportion()
     {

@@ -308,6 +308,10 @@ Eine einzelne Quelle zeigt `v_daily` mit `AND source = 'openScale'`. BMI und Eis
 
 Lesen geht auch, während die Anwendung läuft.
 
+**Puls bei Garmin:** Die Kurve besteht aus Mittelwerten über zwei Minuten, kurze Spitzen fehlen darin. Minimum und Maximum unter dem Diagramm sind der niedrigste und höchste Wert des Tages. Bei einem Ausschnitt aus einem Tag gelten sie nur für die Kurve.
+
+**Erkannte Aktivitäten:** Was die Garmin-Uhr ohne gestartetes Training erkennt, steht als „automatisch erkannt“ in der Liste der Trainings. Die Personal API hat dafür keinen eigenen Abruf. Der Collector liest sie aus den Ereignissen zu Body Battery, deshalb können welche fehlen.
+
 **Strecken:** Trainings mit GPS haben in der Liste den Knopf „Strecke“. Er zeigt die Form der Strecke, Höhe und Puls. Dort lässt sie sich auch als TCX herunterladen. Ein Lauf holt höchstens 50 Strecken, bei vielen alten Trainings dauert es deshalb einige Stunden.
 
 **EKG:** Die Tabelle „EKG“ nennt Zeit, Einordnung, Puls und Dauer. „Ansehen“ öffnet den Bericht mit der Kurve auf Millimeterpapier (25 mm/s, 10 mm/mV). Er lässt sich drucken oder als PDF speichern, die Messwerte gibt es als CSV. Google liefert keinen fertigen Bericht, der Collector zeichnet ihn aus den Messwerten. Die Einordnung stammt von Google und ist kein ärztlicher Befund. Garmin gibt EKGs über die Personal API nicht heraus.

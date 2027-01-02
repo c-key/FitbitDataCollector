@@ -47,8 +47,9 @@ public sealed class ChartData(IHealthQueries queries)
             return null;
         }
 
+        series = WithDayExtremes(series, from, to, source, out var extremes);
         var isSum = series.Metric.Aggregation == Aggregation.Sum;
-        var summary = isSum ? SummarizeSum(series, from, to, today) : SummarizeAverage(series);
+        var summary = isSum ? SummarizeSum(series, from, to, today) : SummarizeAverage(series, extremes);
         if (series.BucketSeconds < SecondsPerDay)
         {
             TimeSpan? gap = isSum ? null : TimeSpan.FromSeconds(Math.Max(series.BucketSeconds * BucketsPerGap, ShortestGap.TotalSeconds));
@@ -100,9 +101,47 @@ public sealed class ChartData(IHealthQueries queries)
         return new YearOfDays(days, sorted.Count == 0 ? [] : [.. shares.Select(share => sorted[(int)Math.Ceiling(share * sorted.Count) - 1])]);
     }
 
-    private static SeriesSummary? SummarizeAverage(Series series) => series.Points.Count == 0
+    /// <summary>
+    /// Garmin liefert die Pulskurve als Mittel über zwei Minuten und den niedrigsten und höchsten Wert des Tages getrennt davon.
+    /// Ohne diese Werte läge das Maximum des Diagramms unter dem der Garmin-App.
+    /// </summary>
+    /// <param name="extremes">Werte, die in keinem Punkt stehen müssen, aber für die Kennzahlen zählen.</param>
+    private Series WithDayExtremes(Series series, DateTime from, DateTime to, string? source, out IReadOnlyList<double> extremes)
+    {
+        extremes = [];
+        // In einem Ausschnitt aus einem Tag ist unbekannt, ob die Spitze hineinfällt.
+        if (series.Metric.Key != "heart_rate" || from.TimeOfDay != TimeSpan.Zero || to.TimeOfDay != TimeSpan.Zero)
+        {
+            return series;
+        }
+
+        var range = DayRange.Covering(from, to);
+        var shown = series.Points.Select(p => (DateOnly.FromDateTime(p.LocalTime), p.Source)).ToHashSet();
+        var found = queries.GetDays("heart_rate_low", range, source)
+            .Concat(queries.GetDays("heart_rate_peak", range, source))
+            .Where(d => shown.Contains((d.Day, d.Source)))
+            .ToLookup(d => d.Day, d => d.Value);
+        extremes = [.. found.SelectMany(d => d)];
+        return series.BucketSeconds < SecondsPerDay
+            ? series
+            : series with
+            {
+                Points =
+                [
+                    .. from point in series.Points
+                       let values = found[DateOnly.FromDateTime(point.LocalTime)]
+                       select point with { Min = values.Append(point.Min).Min(), Max = values.Append(point.Max).Max() },
+                ],
+            };
+    }
+
+    private static SeriesSummary? SummarizeAverage(Series series, IReadOnlyList<double> extremes) => series.Points.Count == 0
         ? null
-        : new SeriesSummary(series.Points.Average(p => p.Value), series.Points.Min(p => p.Min), series.Points.Max(p => p.Max), null);
+        : new SeriesSummary(
+            series.Points.Average(p => p.Value),
+            extremes.Concat(series.Points.Select(p => p.Min)).Min(),
+            extremes.Concat(series.Points.Select(p => p.Max)).Max(),
+            null);
 
     private static SeriesSummary? SummarizeSum(Series series, DateTime from, DateTime to, DateOnly today)
     {

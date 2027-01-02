@@ -229,20 +229,20 @@ internal static class DataEndpoints
         !TryGetRange(from, to, out var range)
             ? InvalidRange()
             : Results.Ok(
-                from stored in account.Queries.GetRecords("exercise", range, MaxRecords)
-                let exercise = account.Records.ReadExercise(stored)
-                where exercise is not null
+                from entry in new ExerciseList(account.Queries, account.Records).Get(range, MaxRecords)
+                let exercise = entry.Session
                 select new
                 {
                     Start = ToSeconds(exercise.Start),
-                    End = ToSeconds(stored.LocalEnd),
-                    stored.OffsetMinutes,
+                    End = ToSeconds(entry.End),
+                    entry.OffsetMinutes,
                     exercise.Title,
                     exercise.Minutes,
                     exercise.DistanceKm,
                     exercise.Calories,
                     exercise.AverageHeartRate,
-                    Track = stored.HasTrack ? stored.Name : null,
+                    entry.Track,
+                    entry.IsDetected,
                 });
 
     private static IResult GetTrackShape(Account account, string name)

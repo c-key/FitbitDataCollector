@@ -7,6 +7,9 @@ namespace HealthDataCollector.Google;
 
 public sealed class GoogleRecordReader : IRecordReader
 {
+    /// <summary>Google nennt keine getrennte Liste erkannter Aktivitäten.</summary>
+    public IReadOnlyList<DetectedActivity> ReadDetectedActivities(StoredRecord stored) => [];
+
     public SleepSession? ReadSleep(StoredRecord stored)
     {
         using var json = JsonDocument.Parse(stored.Json);
